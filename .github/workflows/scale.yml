@@ -3,8 +3,18 @@ on:
   pull_request:
     branches: [archive/infinite-worlds-latest]
     types: [opened, synchronize, reopened]
+    paths:
+      - 'dist/**'
+      - 'tests/**'
+      - 'package*.json'
+      - '.github/workflows/scale.yml'
   push:
     branches: [develop/0.6.1]
+    paths:
+      - 'dist/**'
+      - 'tests/**'
+      - 'package*.json'
+      - '.github/workflows/scale.yml'
   workflow_dispatch:
 permissions:
   contents: read
