@@ -1,0 +1,37 @@
+name: Scale regression (500 years)
+on:
+  pull_request:
+    branches: [archive/infinite-worlds-latest]
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [develop/0.6.1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Run existing scale suite
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p scale-results
+          git rev-parse HEAD > scale-results/commit.txt
+          node --version > scale-results/environment.txt
+          npm --version >> scale-results/environment.txt
+          /usr/bin/time -v node --expose-gc tests/scale.mjs > scale-results/results.json 2> >(tee scale-results/diagnostics.log >&2)
+          node -e 'JSON.parse(require("fs").readFileSync("scale-results/results.json","utf8"))'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scale-results-${{ github.run_id }}
+          path: scale-results/
+          if-no-files-found: error
