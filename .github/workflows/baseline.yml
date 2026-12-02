@@ -1,0 +1,31 @@
+name: Baseline regression
+on:
+  pull_request:
+    branches: [archive/infinite-worlds-latest]
+  push:
+    branches: [develop/0.6.1]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Verify original archive
+        run: |
+          echo '949289a5ca5c6aeebefc7e89b62bd1b8e60364c472913dd88f63a2c76382bf7c  Infinite-Worlds-latest.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('Infinite-Worlds-latest.zip') as z:
+              assert len([i for i in z.infolist() if not i.is_dir()]) == 75
+              assert z.testzip() is None
+          PY
+      - name: Run original regression suite
+        run: |
+          node --version
+          npm --version
+          /usr/bin/time -v npm test
