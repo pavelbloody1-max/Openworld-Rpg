@@ -1,0 +1,10 @@
+node_modules/
+.env*
+playwright-report/
+test-results/
+*.zip
+*.tar.gz
+
+android/.signing/
+*.apk
+*.apk.idsig

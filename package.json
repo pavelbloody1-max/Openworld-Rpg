@@ -1,0 +1,14 @@
+{
+  "name": "infinite-worlds",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node tests/engine.test.mjs && node tests/family.test.mjs && node tests/succession.test.mjs && node tests/estate.test.mjs && node tests/lifespan.test.mjs && node tests/memory-generation.test.mjs && node tests/archive.test.mjs",
+    "test:scale": "node tests/scale.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
