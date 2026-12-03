@@ -35,3 +35,6 @@ Implemented stageResidentDeath and validateDeathReceipts. Final local isolated N
 
 ## Lifecycle stabilization — v2 trust boundary
 Node.js 22.16.0: 92/92 local own tests passed, zero failures (archive 25, demography 12, lifecycle 25, history 30); controlled journal/transaction/validator dependencies, not full engine. Ordinary and generation campaigns supported by staged death; migration requires authoritative event, completion outcomes and committed transaction. No arbitrary isFinalized predicate. Old v1 remains readable, not budget-exempt without migration. Retained property is deferred unchanged; projection fields may change under validation. This is NOT a production transaction coordinator or long-term test. Full integration and protected-file patch update remain pending. IN DEVELOPMENT.
+
+## Pending estates and diagnostics
+114/114 own tests passed in Node 22.16.0, including 13 pending-estate and 9 diagnostic tests. Pending case references never copy or move assets; opt-in budget exclusion requires committed death, completed family and household, a trusted case reference and correct owner. Unconfirmed records still count. Policy branding rejects JSON/callback impostors. Birth diagnostics use injected original shelter/adulthood functions and do not mutate RNG. Production patch and trusted case persistence remain to be integrated.

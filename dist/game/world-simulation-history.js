@@ -37,9 +37,8 @@ export function inspectCompletion(state,npc,authority){
   if(!obj(p)||p.campaignId!==state.id||p.npcId!==npc.id||!id(p.operationId)||!int(p.expectedRevision)||!int(p.revision)||p.revision!==p.expectedRevision+1||p.revision!==f.revision||p.revision>state.revision||p.time!==f.time||p.cause!==f.cause||!uniqueIds(p.eventIds)||!p.eventIds.includes(f.eventId)||!obj(p.outcomes))return result('CONFLICT','completion contradicts death',f);
   const keys=['family','household','estate','obligations','succession'];
   if(!keys.every(k=>['complete','pending','not-applicable'].includes(p.outcomes[k])))return result('CONFLICT','invalid completion outcomes',f);
-  if(keys.some(k=>p.outcomes[k]==='pending'))return result('PENDING','unfinished lifecycle operation',f);
-  // The host may mark succession N/A for a resident, but other work must be explicitly verified.
-  if(keys.slice(0,4).some(k=>p.outcomes[k]!=='complete'))return result('INSUFFICIENT','mandatory outcome not confirmed',f);
+  // Mandatory outcomes may be pending, but never silently N/A. Check transaction and journal first.
+  if(keys.slice(0,4).some(k=>p.outcomes[k]==='not-applicable'))return result('INSUFFICIENT','mandatory outcome not confirmed',f);
   const tx=authority?.readCommittedTransaction?.(state.id,p.operationId);
   if(!obj(tx)||tx.status!=='committed'||tx.campaignId!==state.id||tx.operationId!==p.operationId||tx.revision!==p.revision||!sameIds(tx.eventIds,p.eventIds))return result('INSUFFICIENT','transaction not durably confirmed',f);
   for(const eventId of p.eventIds){
@@ -47,6 +46,7 @@ export function inspectCompletion(state,npc,authority){
     if(!eventValid(e,state.id)||e.revision!==p.revision||e.event.id!==eventId||e.event.time>state.time)return result('CONFLICT','missing or inconsistent journal event',f);
     if(eventId===f.eventId&&(e.event.type!=='death'||!sameIds(e.event.actors,[npc.id])||e.event.time!==f.time||(e.event.cause!==undefined&&e.event.cause!==f.cause)))return result('CONFLICT','death event mismatch',f);
   }
+  if(keys.some(k=>p.outcomes[k]==='pending'))return result('PENDING','committed death, unfinished lifecycle operation',f,structuredClone(p));
   return result('COMPLETE','committed lifecycle verified',f,structuredClone(p));
 }
 // Conservative debt/estate inventory. Never transfers assets or assigns heirs.
