@@ -25,7 +25,7 @@ export function validateDeathReceipts(snapshot){
     check(r.campaignId===state.id&&r.revision>revision&&r.revision<=state.revision&&r.time<=state.time,'invalid death receipt');
     check(!ops.has(r.operationId)&&!dead.has(r.npcId)&&r.eventIds.every(e=>!emitted.has(e)),'duplicate death receipt');
     const n=people.get(r.npcId),d=state.succession?.deaths?.[r.npcId],cold=archived.get(r.npcId);
-    check(n?.alive===false&&(!state.succession||(d?.day===r.day&&d.cause===r.cause))&&(!cold||(cold.death.day===r.day&&cold.death.cause===r.cause)),'death receipt contradicts world');
+    check(n?.alive===false&&(!state.succession||(d?.day===r.day&&d.cause===r.cause))&&(!cold||(cold.death.day===r.day&&cold.death.cause===r.cause&&(!cold.proof||((cold.proof.deathOperationId??cold.proof.operationId)===r.operationId&&(cold.proof.deathRevision??cold.proof.revision)===r.revision&&(cold.proof.deathEventId??r.deathEventId)===r.deathEventId)))),'death receipt contradicts world');
     ops.add(r.operationId);dead.add(r.npcId);r.eventIds.forEach(e=>emitted.add(e));revision=r.revision;
   }
   return true;
@@ -52,7 +52,7 @@ export function stageResidentDeath(snapshot,command,dependencies){
   check(state.npcs.some(n=>n.id===command.npcId&&n.alive)&&!(state.succession?.deaths&&Object.hasOwn(state.succession.deaths,command.npcId)),'resident is not living');
   check(['validateState','validateTransition','recordDeath','eventSink'].every(k=>typeof deps[k]==='function'),'missing death dependencies');
   const before=structuredClone(state);before.npcs=restoreNPCs(state.npcs,archive);
-  const options={authority:deps.authority},policy=legacyArchivePolicy(archive,options);
+  const options={authority:deps.authority,allowDeferredEstates:deps.allowDeferredEstates===true},policy=legacyArchivePolicy(archive,options);
   check(deps.validateState(before,policy)===true,'invalid before state');
   const draft=structuredClone(before);draft.revision++;
   const day=Math.floor(draft.time/1440)+1, events=[];

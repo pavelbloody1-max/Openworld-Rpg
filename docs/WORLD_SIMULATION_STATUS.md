@@ -38,3 +38,6 @@ Node.js 22.16.0: 92/92 local own tests passed, zero failures (archive 25, demogr
 
 ## Pending estates and diagnostics
 114/114 own tests passed in Node 22.16.0, including 13 pending-estate and 9 diagnostic tests. Pending case references never copy or move assets; opt-in budget exclusion requires committed death, completed family and household, a trusted case reference and correct owner. Unconfirmed records still count. Policy branding rejects JSON/callback impostors. Birth diagnostics use injected original shelter/adulthood functions and do not mutate RNG. Production patch and trusted case persistence remain to be integrated.
+
+## Delayed estate completion
+116/116 own Node tests pass, zero failures. A later settlement can bind its own committed operation to the earlier independently verified death event and transaction. Existing v2 evidence may not be silently dropped on migration. Full production publication remains a coordinator requirement.

@@ -103,6 +103,7 @@ export function migrateHistoricalNPCs(state,archive=emptyArchive(),{authority,va
   requireThat(typeof validateWorld==='function','missing trusted world validator');
   requireThat(archive.version!==2||archive.records.every(e=>e.proof?.campaignId===state.id),'foreign archive');
   const full={...structuredClone(state),npcs:restoreNPCs(state.npcs,archive)};
+  requireThat(archive.version!==2||archive.records.every(e=>verifyHistoricalRecord(full,e,authority)),'historical proof no longer verified');
   requireThat(validateWorld(full)===true,'invalid full world');
   const next=partitionNPCs(full,emptyArchive(),{authority});
   requireThat(validateWorld({...full,npcs:restoreNPCs(next.active,next.archive)})===true,'invalid restored world');

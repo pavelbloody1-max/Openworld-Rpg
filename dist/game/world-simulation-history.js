@@ -34,13 +34,20 @@ export function inspectCompletion(state,npc,authority){
   if(history.status==='CONFLICT'||!f||f.time===null)return history;
   const p=authority?.readCompletion?.(state.id,npc.id);
   if(p==null)return result('INSUFFICIENT','no committed lifecycle proof',f);
-  if(!obj(p)||p.campaignId!==state.id||p.npcId!==npc.id||!id(p.operationId)||!int(p.expectedRevision)||!int(p.revision)||p.revision!==p.expectedRevision+1||p.revision!==f.revision||p.revision>state.revision||p.time!==f.time||p.cause!==f.cause||!uniqueIds(p.eventIds)||!p.eventIds.includes(f.eventId)||!obj(p.outcomes))return result('CONFLICT','completion contradicts death',f);
+  if(!obj(p)||p.campaignId!==state.id||p.npcId!==npc.id||!id(p.operationId)||!int(p.expectedRevision)||!int(p.revision)||p.revision!==p.expectedRevision+1||(p.deathRevision??p.revision)!==f.revision||p.revision<f.revision||p.revision>state.revision||p.time!==f.time||p.cause!==f.cause||!uniqueIds(p.eventIds)||(p.deathEventId??f.eventId)!==f.eventId||!obj(p.outcomes))return result('CONFLICT','completion contradicts death',f);
   const keys=['family','household','estate','obligations','succession'];
   if(!keys.every(k=>['complete','pending','not-applicable'].includes(p.outcomes[k])))return result('CONFLICT','invalid completion outcomes',f);
   // Mandatory outcomes may be pending, but never silently N/A. Check transaction and journal first.
   if(keys.slice(0,4).some(k=>p.outcomes[k]==='not-applicable'))return result('INSUFFICIENT','mandatory outcome not confirmed',f);
+  const deathOp=p.deathOperationId??p.operationId;
+  if(!id(deathOp))return result('CONFLICT','invalid death operation ID',f);
+  const deathTx=authority?.readCommittedTransaction?.(state.id,deathOp);
+  if(!obj(deathTx)||deathTx.status!=='committed'||deathTx.campaignId!==state.id||deathTx.operationId!==deathOp||deathTx.revision!==f.revision||!uniqueIds(deathTx.eventIds)||!deathTx.eventIds.includes(f.eventId))return result('INSUFFICIENT','death transaction not durably confirmed',f);
+  const original=authority?.readEvent?.(state.id,f.eventId);
+  if(!eventValid(original,state.id)||original.revision!==f.revision||original.event.id!==f.eventId||original.event.type!=='death'||!sameIds(original.event.actors,[npc.id])||original.event.time!==f.time||(original.event.cause!==undefined&&original.event.cause!==f.cause))return result('CONFLICT','death event mismatch',f);
   const tx=authority?.readCommittedTransaction?.(state.id,p.operationId);
   if(!obj(tx)||tx.status!=='committed'||tx.campaignId!==state.id||tx.operationId!==p.operationId||tx.revision!==p.revision||!sameIds(tx.eventIds,p.eventIds))return result('INSUFFICIENT','transaction not durably confirmed',f);
+  if(p.revision===f.revision&&(deathOp!==p.operationId||!p.eventIds.includes(f.eventId)))return result('CONFLICT','same-revision completion must be in death transaction',f);
   for(const eventId of p.eventIds){
     const e=authority?.readEvent?.(state.id,eventId);
     if(!eventValid(e,state.id)||e.revision!==p.revision||e.event.id!==eventId||e.event.time>state.time)return result('CONFLICT','missing or inconsistent journal event',f);

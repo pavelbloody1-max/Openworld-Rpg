@@ -15,10 +15,10 @@ export function pendingEstateReference(state,npc,authority){
   const retained=retainedEstate(state,npc);
   if(!hasRetainedEstate(retained)&&p.outcomes.estate!=='pending'&&p.outcomes.obligations!=='pending')return null;
   const e=authority?.readEstateCase?.(state.id,npc.id);
-  if(!obj(e)||!id(e.caseId)||e.campaignId!==state.id||e.npcId!==npc.id||e.deathOperationId!==p.operationId||e.assetOwnerId!==npc.id||e.status!=='pending'||!Number.isSafeInteger(e.revision)||e.revision<p.revision||e.revision>state.revision)return null;
+  if(!obj(e)||!id(e.caseId)||e.campaignId!==state.id||e.npcId!==npc.id||e.deathOperationId!==(p.deathOperationId??p.operationId)||e.assetOwnerId!==npc.id||e.status!=='pending'||!Number.isSafeInteger(e.revision)||e.revision<p.revision||e.revision>state.revision)return null;
   // Empty households with residual stocks cannot be safely assigned to this estate by guessing.
   if(Object.values(state.family.households).some(h=>h.members.length===0&&Object.values(h.resources??{}).some(v=>v!==0)))return null;
-  return {caseId:e.caseId,campaignId:state.id,npcId:npc.id,assetOwnerId:npc.id,deathOperationId:p.operationId,deathEventId:review.fact.eventId,revision:e.revision};
+  return {caseId:e.caseId,campaignId:state.id,npcId:npc.id,assetOwnerId:npc.id,deathOperationId:p.deathOperationId??p.operationId,deathEventId:review.fact.eventId,revision:e.revision};
 }
 // For diagnostics only: references and reasons, not stored copies of property or obligations.
 export function pendingEstateReferences(state,authority){
