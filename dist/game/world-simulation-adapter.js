@@ -1,24 +1,32 @@
-// Preliminary legacy-engine adapter: dependency injection only; no global schema mutation.
-import {validateArchive} from './npc-archive.js';
+// Compatibility projection. The authoritative archive proof is re-read from host dependencies.
+import {validateArchive,verifyHistoricalRecord} from './npc-archive.js';
 const check=(ok,message)=>{if(!ok)throw Error(message);};
 const identifier=x=>typeof x==='string'&&/^[a-z0-9-]{1,80}$/i.test(x);
 const same=(a,b)=>Object.is(a,b)||(a!==null&&b!==null&&typeof a==='object'&&typeof b==='object'&&Array.isArray(a)===Array.isArray(b)&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&same(a[k],b[k])));
-// The legacy engine still receives the full NPC view for genealogy, names, birth chronology and identity.
-// This policy exempts ONLY verified, unchanged cold records from its record budget.
-export function legacyArchivePolicy(archive){
+// Legacy succession may change these display/relationship projections, not objective history.
+function immutable(n){
+  const {relation,met,emotion,reputation,...facts}=n;
+  const {hero,family,...other}=reputation??{};
+  return {...facts,reputation:other};
+}
+function projectionValid(n){
+  return (n.relation===undefined||Number.isInteger(n.relation)&&Math.abs(n.relation)<=100)&&(n.met===undefined||typeof n.met==='boolean')&&(n.emotion===undefined||typeof n.emotion==='string')&&(n.reputation===undefined||n.reputation.hero===n.relation&&(n.reputation.family===undefined||Number.isInteger(n.reputation.family)&&Math.abs(n.reputation.family)<=12));
+}
+export function legacyArchivePolicy(archive,{authority}={}){
   validateArchive(archive);
   const records=new Map(structuredClone(archive.records).map(e=>[e.npc.id,e]));
   function population(state){
     check(Array.isArray(state?.npcs),'invalid legacy population');
+    check(archive.order.every((id,i)=>state.npcs[i]?.id===id),'legacy NPC order changed');
     const ids=new Set();let active=0,living=0,matched=0;
     for(const n of state.npcs){
       check(identifier(n?.id)&&typeof n.alive==='boolean'&&!ids.has(n.id),'legacy NPC identifier collision');ids.add(n.id);
       if(n.alive)living++;
       const archived=records.get(n.id);
       if(!archived){active++;continue;}
-      check(same(n,archived.npc),'historical record changed');
-      const deaths=state.succession?.deaths;
-      check(deaths&&Object.hasOwn(deaths,n.id)&&same(deaths[n.id],archived.death),'historical death changed');matched++;
+      check(same(immutable(n),immutable(archived.npc))&&projectionValid(n),'historical record changed');
+      if(archive.version===1){active++;matched++;continue;}
+      check(verifyHistoricalRecord(state,{...archived,npc:n},authority),'historical death or proof changed');matched++;
     }
     check(matched===records.size,'missing historical identity');return {ids,active,living};
   }
@@ -31,4 +39,10 @@ export function legacyArchivePolicy(archive){
       check(Number.isSafeInteger(max)&&max>=0,'invalid record budget');return population(state).active<=max;
     }
   });
+}
+// Preserve legitimate changes to derived legacy fields when splitting a full view again.
+export function refreshHistoricalProjection(state,archive,options){
+  legacyArchivePolicy(archive,options).populationBudget(state,Number.MAX_SAFE_INTEGER);
+  const byId=new Map(state.npcs.map(n=>[n.id,n]));
+  return {...structuredClone(archive),records:archive.records.map(e=>({...structuredClone(e),npc:structuredClone(byId.get(e.npc.id))}))};
 }

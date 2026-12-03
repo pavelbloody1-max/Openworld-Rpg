@@ -32,3 +32,6 @@ Complete audit, real-engine adapter, authoritative finalized-operation receipt, 
 
 ## Stage D — staged resident death
 Implemented stageResidentDeath and validateDeathReceipts. Final local isolated Node suite: 56 passed, 0 failed (19 lifecycle tests added). Trusted dependency tests only; full production wiring not claimed. Source snapshot and event journal must be published atomically by host. Current hero, legacy campaigns without succession death registry, unallocated assets, and cross-component integration remain deferred. Status: IN DEVELOPMENT.
+
+## Lifecycle stabilization — v2 trust boundary
+Node.js 22.16.0: 92/92 local own tests passed, zero failures (archive 25, demography 12, lifecycle 25, history 30); controlled journal/transaction/validator dependencies, not full engine. Ordinary and generation campaigns supported by staged death; migration requires authoritative event, completion outcomes and committed transaction. No arbitrary isFinalized predicate. Old v1 remains readable, not budget-exempt without migration. Retained property is deferred unchanged; projection fields may change under validation. This is NOT a production transaction coordinator or long-term test. Full integration and protected-file patch update remain pending. IN DEVELOPMENT.
