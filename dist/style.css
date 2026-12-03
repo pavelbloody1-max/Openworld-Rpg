@@ -111,8 +111,8 @@ button { transition: background .16s, color .16s, border-color .16s, box-shadow 
 .composer { display: flex; align-items: flex-end; gap: 9px; border: 1px solid #394658; background: #101620; border-radius: 10px; padding: 7px }
 .composer:focus-within { border-color: #b6945c; box-shadow: 0 0 0 2px #e6be7816 }
 .composer textarea { background: transparent; border: 0; width: 100%; min-height: 46px; resize: vertical; outline: 0; border-radius: 0; padding: 7px 7px 5px; font-size: 14px }
-.composer textarea:focus-visible { outline: 0 }
-.composer .button { min-height: 38px }
+.composer textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.composer .button { min-height: 44px }
 .input-hint { display: flex; justify-content: space-between; gap: 8px; color: var(--quiet); font-size: 11px; margin-top: 6px }
 kbd { font: inherit; background: #202735; border: 1px solid #394254; padding: 0 4px; border-radius: 3px }
 .side-panel .panel-top { min-height: 45px; padding: 9px 15px }

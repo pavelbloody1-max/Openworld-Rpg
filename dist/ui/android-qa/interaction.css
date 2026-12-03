@@ -1,0 +1,5 @@
+.iw-narrative-item { min-width: 0; max-width: 100%; overflow-wrap: anywhere; padding: 12px 0; }
+.iw-narrative-item + .iw-narrative-item { border-top: 1px solid var(--line, #48546a); }
+.iw-narrative-item strong { display: block; color: var(--accent-hi, #ebc786); }
+.iw-narrative-text { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+.iw-narrative-item[data-kind="notice"] strong { color: inherit; }

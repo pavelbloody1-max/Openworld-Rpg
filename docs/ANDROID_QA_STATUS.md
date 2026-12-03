@@ -1,0 +1,13 @@
+# 06 — Infinite Worlds | Android & QA
+Status: IN DEVELOPMENT. Branch: feature/061-android-qa.
+Baseline and last confirmed pre-write HEAD: c0f1f8e7b0c9b057b6e84b0e8581d712e7194195. The commit containing this file is the next checkpoint; verify with git rev-parse HEAD.
+## Scope and evidence
+- Original tree and Android manifest, build.sh, MainActivity.java, network security config, app.js, views.js, index.html, style.css, sw.js, package.json, workflow and browser-test excerpts retrieved through GitHub.
+- Owned files in this checkpoint: dist/style.css (two declarations only), dist/ui/android-qa/interaction.js and interaction.css, tests/android-qa.test.mjs, tests/android-qa/browser.py, tests/android-qa/composer.py, docs/ANDROID_QA_*.md. Existing android/ is Android-owned but not edited. app.js, views.js and index.html integration points remain unchanged.
+- CSS regression: before fix, isolated composer fixture using extracted original CSS failed minimum 44 CSS px at 320 px; after patch 6 widths pass, including keyboard focus. Full checkout stylesheet test remains to be repeated.
+- Node 22.16.0: 10/10 independent tests passed. Chromium 144.0.7559.96: local DOM fixture passed at 320/360/393/412/480/768 px, literal HTML rendering, no hidden-field DOM output, unconfirmed records omitted, 50 items max. Synthetic declared data sizes 100/1,000/10,000/100,000 return 50 items each, 150 descendant elements. Not an engine/storage stress test.
+- Android SDK, adb, aapt2 and Gradle unavailable; direct git access failed DNS. Chromium HTTP navigation blocked by administrator. Original full app, original 97 tests, Android compile/install/signature and device not re-tested. No APK generated. Existing baseline/scale workflows do not build APK and do not auto-run on this branch.
+- Source findings: automatic demo world creation even when all load attempts fail, journal full-history filtering and in-memory history, WebView JS bridge frame exposure, unconfirmed retry and lifecycle recovery need cross-component contracts; no common files modified to address these yet.
+- Independent component is not imported by production app until approved wiring. No mock provider or alternate engine/storage added to production. No release readiness.
+## Remaining gates
+Full original regression/browser suite, Android build and security audit, lifecycle, actual provider contracts and UI wiring, main menu, scenario UI, NPC and family/history screens, save/error/offline flows, scroll restoration, real load/memory and device tests. Request headquarters approval for common-file patch and branch-specific CI; do not merge. See contract, test plan, benchmarks, build and device docs.
