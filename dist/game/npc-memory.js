@@ -21,6 +21,13 @@ const copy=x=>JSON.parse(JSON.stringify(x));
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const equalJSON=(a,b)=>a===b||(Array.isArray(a)&&Array.isArray(b)?a.length===b.length&&a.every((x,i)=>equalJSON(x,b[i])):obj(a)&&obj(b)&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&equalJSON(a[k],b[k])));
 const def=(x,d)=>x===undefined?d:x;
+// Array.every/map skip holes; normalize from own indexed elements, not a caller iterator.
+function denseArray(value,max,valid=()=>true){
+  ok(Array.isArray(value)&&value.length<=max);
+  const result=[];
+  for(let i=0;i<value.length;i++){ok(Object.hasOwn(value,i));const item=value[i];ok(valid(item));result.push(item);}
+  return result;
+}
 const fields=['opId','owner','eventId','eventTime','learnedAt','place','participants','kind','claim','text','source','scope','significance','emotion','confidence','status','related','relation','subject','transferFrom','author','learnedAtKnown','intentionType','obligationRef'];
 const queryFields=['participant','eventId','place','kind','from','to','keywords','asOf','status','subject','limit','maxChars','maxRecordChars','related','eventFrom','eventTo','sourceType','claim','order','sceneParticipants','scenePlace','includePromises','intentionType'];
 function normalize(raw,exists){
@@ -28,8 +35,7 @@ function normalize(raw,exists){
   const r={opId:raw.opId,owner:raw.owner,eventId:raw.eventId??null,eventTime:raw.eventTime??null,learnedAt:raw.learnedAt,learnedAtKnown:def(raw.learnedAtKnown,true),place:raw.place??null,participants:def(raw.participants,[]),kind:raw.kind,claim:def(raw.claim,'unknown'),text:raw.text,source:raw.source,scope:def(raw.scope,'private'),significance:def(raw.significance,0),emotion:raw.emotion??null,confidence:raw.confidence??null,status:def(raw.status,'active'),related:raw.related??null,relation:raw.relation??null,subject:raw.subject??null,transferFrom:raw.transferFrom??null,author:def(raw.author,raw.owner),intentionType:def(raw.intentionType,raw.kind==='intention'?'unknown':null),obligationRef:raw.obligationRef??null};
   ok(id(r.opId)&&r.opId.length<=157&&id(r.owner)&&exists(r.owner)===true&&id(r.author)&&exists(r.author)===true);
   ok(nullable(r.eventId,id)&&nullable(r.eventTime,num)&&num(r.learnedAt)&&(r.eventTime===null||r.eventTime<=r.learnedAt)&&nullable(r.place,id));
-  ok(Array.isArray(r.participants)&&r.participants.length<=64&&r.participants.every(x=>id(x)&&exists(x)===true));
-  r.participants=[...new Set(r.participants)].sort(cmp);
+  r.participants=[...new Set(denseArray(r.participants,64,x=>id(x)&&exists(x)===true))].sort(cmp);
   ok(kinds.includes(r.kind)&&claims.includes(r.claim)&&str(r.text,4096)&&scopes.includes(r.scope)&&statuses.includes(r.status));
   ok(r.kind==='intention'?intentionTypes.includes(r.intentionType)&&nullable(r.obligationRef,id):r.intentionType===null&&r.obligationRef===null&&!['open','fulfilled','broken','cancelled'].includes(r.status));
   ok(num(r.significance)&&r.significance<=100&&nullable(r.emotion,x=>str(x,160))&&nullable(r.confidence,x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1));
@@ -37,6 +43,8 @@ function normalize(raw,exists){
   keys(r.source,['type','actor','ref']);r.source={type:r.source.type,actor:r.source.actor??null,ref:r.source.ref??null};
   ok(typeof r.learnedAtKnown==='boolean'&&(r.learnedAtKnown||r.source.type==='legacy'));
   ok(sources.includes(r.source.type)&&nullable(r.source.actor,x=>id(x)&&exists(x)===true)&&nullable(r.source.ref,id));
+  // JSON has no distinct negative zero; canonicalize before storage.
+  for(const key of ['learnedAt','eventTime','significance','confidence'])if(r[key]===0)r[key]=0;
   return r;
 }
 function packed(r){
@@ -54,7 +62,7 @@ function validateQuery(q){
   ok((q.from??0)<=(q.to??Number.MAX_SAFE_INTEGER)&&(q.eventFrom??0)<=(q.eventTo??Number.MAX_SAFE_INTEGER));
   if(q.intentionType!==undefined)ok(intentionTypes.includes(q.intentionType));
   if(q.includePromises!==undefined)ok(typeof q.includePromises==='boolean');
-  if(q.sceneParticipants!==undefined)ok(Array.isArray(q.sceneParticipants)&&q.sceneParticipants.length<=64&&q.sceneParticipants.every(id));
+  if(q.sceneParticipants!==undefined)q={...q,sceneParticipants:denseArray(q.sceneParticipants,64,id)};
   if(q.sourceType!==undefined)ok(sources.includes(q.sourceType));if(q.claim!==undefined)ok(claims.includes(q.claim));if(q.order!==undefined)ok(['recent','relevance'].includes(q.order));
   if(q.kind!==undefined)ok(kinds.includes(q.kind));if(q.status!==undefined)ok(statuses.includes(q.status));
   if(q.keywords!==undefined)ok(typeof q.keywords==='string'&&q.keywords.length<=512);
@@ -77,7 +85,7 @@ export function createNPCMemory({exists,authorize,now}={},saved=null){
     let t=textIds.get(r.text);if(t===undefined){t=pools.size;pools.set(t,r.text);textIds.set(r.text,t);}
     const row={...r,id:mid,text:t};rows.set(mid,row);
     if(!owners.has(r.owner))owners.set(r.owner,[]);Object.defineProperty(row,'seq',{value:owners.get(r.owner).length});owners.get(r.owner).push(row);
-    if(r.related){if(!corrections.has(r.related))corrections.set(r.related,[]);corrections.get(r.related).push(row);}
+    if(r.related){if(!corrections.has(r.related))corrections.set(r.related,[]);const history=corrections.get(r.related);if(history.length&&history[history.length-1].learnedAt>row.learnedAt)history.unsorted=true;history.push(row);}
     return mid;
   }
   const revision=owner=>{ok(id(owner)&&exists(owner)===true);return owners.get(owner)?.length??0;};
@@ -98,7 +106,11 @@ export function createNPCMemory({exists,authorize,now}={},saved=null){
   }
   function visible(r,asOf){return r.learnedAt<=asOf;}
   function statusAt(r,asOf){
-    let last=null;for(const x of corrections.get(r.id)||[])if(visible(x,asOf)&&(!last||x.learnedAt>last.learnedAt||(x.learnedAt===last.learnedAt&&x.seq>last.seq)))last=x;
+    const history=corrections.get(r.id);let last=null;
+    if(history&&!history.unsorted){
+      // Chronological histories admit an upper bound; insertion order breaks ties.
+      let lo=0,hi=history.length;while(lo<hi){const mid=lo+Math.floor((hi-lo)/2);if(history[mid].learnedAt<=asOf)lo=mid+1;else hi=mid;}if(lo)last=history[lo-1];
+    }else if(history){for(const x of history)if(visible(x,asOf)&&(!last||x.learnedAt>last.learnedAt||(x.learnedAt===last.learnedAt&&x.seq>last.seq)))last=x;}
     return last?(last.relation==='resolves'?last.status:({refutes:'refuted',confirms:'confirmed',clarifies:'clarified',supersedes:'outdated'}[last.relation])):r.status;
   }
   function present(r,asOf){
@@ -107,11 +119,11 @@ export function createNPCMemory({exists,authorize,now}={},saved=null){
   }
   function retrieve(owner,query={}){
     const q=validateQuery(query),current=tick(),asOf=q.asOf??current;ok(asOf<=current);
-    const tokens=words(q.keywords??''),scene=new Set(q.sceneParticipants??[]),matches=[];
+    const tokens=words(q.keywords??''),scene=new Set(q.sceneParticipants??[]),matches=[],hitsByText=new Map();
     for(const r of owners.get(owner)||[]){
       if(!visible(r,asOf)||(q.participant&&!r.participants.includes(q.participant))||(q.eventId&&q.eventId!==r.eventId)||(q.place&&q.place!==r.place)||(q.kind&&q.kind!==r.kind)||(q.intentionType&&q.intentionType!==r.intentionType)||(q.subject&&q.subject!==r.subject)||(q.related&&q.related!==r.related&&q.related!==r.id)||(q.sourceType&&q.sourceType!==r.source.type)||(q.claim&&q.claim!==r.claim)||(q.eventFrom!==undefined&&(r.eventTime===null||r.eventTime<q.eventFrom))||(q.eventTo!==undefined&&(r.eventTime===null||r.eventTime>q.eventTo))||(q.from!==undefined&&r.learnedAt<q.from)||(q.to!==undefined&&r.learnedAt>q.to))continue;
       const status=statusAt(r,asOf);if(q.status&&q.status!==status)continue;
-      let hit=0;if(tokens.size){const w=words(pools.get(r.text));for(const t of tokens)if(w.has(t))hit++;if(!hit&&!(q.includePromises&&r.kind==='intention'&&status==='open'))continue;}
+      let hit=0;if(tokens.size){const cached=hitsByText.get(r.text);if(cached!==undefined)hit=cached;else{const w=words(pools.get(r.text));for(const t of tokens)if(w.has(t))hit++;if(hitsByText.size<4096)hitsByText.set(r.text,hit);}if(!hit&&!(q.includePromises&&r.kind==='intention'&&status==='open'))continue;}
       const actorHits=r.participants.reduce((n,p)=>n+Number(scene.has(p)),0);
       const score=hit*100+actorHits*70+(status==='open'?250:0)+(q.scenePlace&&q.scenePlace===r.place?30:0)+r.significance+Math.round((r.confidence??0)*10)+Math.max(0,20-Math.floor((asOf-r.learnedAt)/525600));
       matches.push({r,score});
@@ -126,7 +138,7 @@ export function createNPCMemory({exists,authorize,now}={},saved=null){
     ok(id(owner)&&exists(owner)===true);
     const read=(mid,asOf)=>{const current=tick(),t=def(asOf,current);ok(id(mid)&&num(t)&&t<=current);const r=rows.get(mid);return r&&r.owner===owner&&visible(r,t)?{r,t}:null;};
     const summary=(q={})=>{
-      validateQuery(q);const records=retrieve(owner,{...q,maxChars:1000000,maxRecordChars:20000}),out={version:1,revision:'00000000',records:[]},budget=q.maxChars??16000;
+      q=validateQuery(q);const records=retrieve(owner,{...q,maxChars:1000000,maxRecordChars:20000}),out={version:1,revision:'00000000',records:[]},budget=q.maxChars??16000;
       let chars=JSON.stringify(out).length;if(chars>budget)return null;
       for(const r of records){const text=Array.from(r.text).slice(0,240).join(''),entry={id:r.id,eventId:r.eventId,learnedAt:r.learnedAt,learnedAtKnown:r.learnedAtKnown,text,truncated:text!==r.text,claim:r.claim,source:r.source,status:r.effectiveStatus,intentionType:r.intentionType,significance:r.significance,emotion:r.emotion};const size=JSON.stringify(entry).length;if(size>(q.maxRecordChars??5000)||chars+size+(out.records.length?1:0)>budget)continue;chars+=size+(out.records.length?1:0);out.records.push(entry);}
       out.records.sort((a,b)=>a.learnedAt-b.learnedAt||rows.get(a.id).seq-rows.get(b.id).seq);
@@ -141,9 +153,10 @@ export function createNPCMemory({exists,authorize,now}={},saved=null){
   }
   if(saved!==null){
     keys(saved,['version','texts','records']);ok(saved.version===1&&Array.isArray(saved.texts)&&Array.isArray(saved.records)&&saved.records.length<=2000000&&saved.texts.length<=saved.records.length);
-    ok(saved.texts.every(t=>str(t,4096))&&new Set(saved.texts).size===saved.texts.length);
-    for(const row of saved.records){ok(obj(row)&&num(row.text)&&row.text<saved.texts.length);const {id:mid,...raw}=row;const r=normalize({...raw,text:saved.texts[row.text]},exists);ok(mid===keyOf(r.opId)&&r.learnedAt<=tick());insert(r);const rebuilt=rows.get(mid);ok(rebuilt.text===row.text&&equalJSON(packed(rebuilt),row));}
-    ok(pools.size===saved.texts.length);
+    const texts=denseArray(saved.texts,saved.records.length,t=>str(t,4096));ok(new Set(texts).size===texts.length);
+    const records=denseArray(saved.records,2000000,obj);
+    for(const row of records){ok(obj(row)&&num(row.text)&&row.text<texts.length);const {id:mid,...raw}=row;const r=normalize({...raw,text:texts[row.text]},exists);ok(mid===keyOf(r.opId)&&r.learnedAt<=tick());insert(r);const rebuilt=rows.get(mid);ok(rebuilt.text===row.text&&equalJSON(packed(rebuilt),row));}
+    ok(pools.size===texts.length);
   }
   let writing=false;const write=fn=>{ok(!writing);writing=true;try{return fn();}finally{writing=false;}};
   return Object.freeze({register:(...args)=>write(()=>register(...args)),transfer:(...args)=>write(()=>transfer(...args)),bind,serialize,migrate:(...args)=>write(()=>migrate(...args)),revision,check:()=>{for(const r of rows.values())verifyLinks(rawFor(r));return true;}});
@@ -152,7 +165,7 @@ export function createNPCMemory({exists,authorize,now}={},saved=null){
 // Read-only adapter for the capped legacy NPC caches. Prefix must identify a frozen migration batch.
 export function legacyMemoryProposals({owner,memories=[],knowledge=[]},{asOf,prefix,resolveActor}={}){
   ok(id(owner)&&num(asOf)&&id(prefix)&&prefix.length<=100&&typeof resolveActor==='function');
-  ok(Array.isArray(memories)&&memories.length<=1000&&Array.isArray(knowledge)&&knowledge.length<=1000);
+  memories=denseArray(memories,1000,obj);knowledge=denseArray(knowledge,1000,obj);
   return [...memories.map((r,i)=>{
     ok(obj(r)&&str(r.text,4096));const known=num(r.time)&&r.time<=asOf,actor=r.actorId==null?null:resolveActor(r.actorId);
     ok(actor===null||actor===undefined||id(actor));if(r.time!=null)ok(known);
