@@ -10,9 +10,11 @@ export async function encodePersistenceGzipStrict(payload,{
 }={}){
   if(typeof validate!=='function')throw new TypeError('validate callback required');
   for(const [n,name] of [[maxExpandedBytes,'expanded'],[maxCompressedBytes,'compressed'],[maxDepth,'depth'],[maxStringUnits,'string']])persistenceLimit(n,name);
+  if(maxExpandedBytes>128*MiB||maxCompressedBytes>32*MiB||maxStringUnits>8*MiB)throw new RangeError('v6 limit cannot be raised');
+  if(maxDepth>256)throw new RangeError('depth limit maximum 256');
   if(maxExpandedBytes<=overhead)throw new RangeError('expanded size limit');
   signal?.throwIfAborted();if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new TypeError('payload object required');
-  await validate(payload,6);signal?.throwIfAborted();
+  if(await validate(payload,6)===false)throw Error('validation rejected');signal?.throwIfAborted();
   const maxBytes=maxExpandedBytes-overhead;
   // Reusable bounded destination avoids repeated growth copies. WebCrypto still needs a contiguous buffer.
   const bytes=canonicalPersistenceBytes(payload,{maxBytes,maxDepth,maxStringUnits,signal,rejectCredentials:true,buffer:new Uint8Array(maxBytes)});

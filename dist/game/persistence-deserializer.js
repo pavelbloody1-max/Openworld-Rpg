@@ -3,9 +3,10 @@ const MiB=1024*1024;
 // Pull one bounded compressed piece at a time; no TransformStream fan-out queue.
 function compressedInput(blob,signal){let offset=0,cancelled=false;return new ReadableStream({async pull(controller){signal?.throwIfAborted();if(offset>=blob.size){controller.close();return;}const end=Math.min(offset+8192,blob.size);const bytes=new Uint8Array(await blob.slice(offset,end).arrayBuffer());if(cancelled)return;signal?.throwIfAborted();offset=end;controller.enqueue(bytes);},cancel(){cancelled=true;}});}
 async function readBytes(blob,gzip,limit,signal){
-  const stream=gzip?compressedInput(blob,signal).pipeThrough(new DecompressionStream('gzip')):blob.stream();
-  const reader=stream.getReader();let used=0;
+  signal?.throwIfAborted();let used=0;
   let buffer=new Uint8Array(Math.min(limit,gzip?Math.max(65536,blob.size*32):blob.size));
+  const stream=gzip?compressedInput(blob,signal).pipeThrough(new DecompressionStream('gzip')):blob.stream();
+  const reader=stream.getReader();
   const abort=()=>{reader.cancel(signal.reason).catch(()=>{});};signal?.addEventListener('abort',abort,{once:true});
   try{for(;;){signal?.throwIfAborted();const {done,value}=await reader.read();signal?.throwIfAborted();if(done)break;
     if(value.byteLength>limit-used)throw new RangeError('expanded size limit');
@@ -31,6 +32,7 @@ export async function decodePersistenceFile(blob,{
 }={}){
   if(typeof validate!=='function')throw new TypeError('validate callback required');
   for(const [n,name] of [[maxInputBytes,'input'],[maxExpandedBytes,'expanded'],[maxDepth,'depth'],[maxStringUnits,'string']])persistenceLimit(n,name);
+  if(maxInputBytes>32*MiB||maxExpandedBytes>128*MiB||maxStringUnits>8*MiB)throw new RangeError('v6 limit cannot be raised');
   if(maxDepth>256)throw new RangeError('depth limit maximum 256');
   signal?.throwIfAborted();if(!(blob instanceof Blob)||blob.size>maxInputBytes)throw new RangeError('input size limit');
   const magic=new Uint8Array(await blob.slice(0,2).arrayBuffer()),gzip=magic[0]===31&&magic[1]===139;
@@ -41,5 +43,5 @@ export async function decodePersistenceFile(blob,{
   const bytes=canonicalParsedPersistenceBytes(wrapper.payload,{maxBytes:limit,maxDepth,maxStringUnits,signal,buffer});buffer=null;onPhase?.('canonical');signal?.throwIfAborted();
   const digest=await crypto.subtle.digest('SHA-256',bytes);onPhase?.('digest');signal?.throwIfAborted();
   const hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');if(hash!==wrapper.sha256)throw Error('integrity check failed');
-  const payload=wrapper.payload;await validate(payload,wrapper.version);signal?.throwIfAborted();onPhase?.('validate');signal?.throwIfAborted();return payload;
+  const payload=wrapper.payload;if(await validate(payload,wrapper.version)===false)throw Error('validation rejected');signal?.throwIfAborted();onPhase?.('validate');signal?.throwIfAborted();return payload;
 }

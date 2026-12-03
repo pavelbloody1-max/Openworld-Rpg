@@ -64,7 +64,7 @@ export async function openPersistenceIndexedDB(name='iw-segments-experiment-v1',
   if(typeof name!=='string'||!name.startsWith('iw-segments-experiment-'))throw Error('experimental database name required');
   if(!factory||typeof factory.open!=='function')throw Error('IndexedDB unavailable');
   const open=factory.open(name,1);open.onupgradeneeded=()=>{const db=open.result;db.createObjectStore('chunks');db.createObjectStore('heads');db.createObjectStore('receipts');};
-  const db=await request(open);db.onversionchange=()=>db.close();
+  const db=await new Promise((resolve,reject)=>{let blocked=false;open.onblocked=()=>{blocked=true;reject(Error('database open blocked'));};open.onerror=()=>reject(open.error);open.onsuccess=()=>{if(blocked)open.result.close();else resolve(open.result);};});db.onversionchange=()=>db.close();
   async function transaction(stores,mode,operation){const tx=db.transaction(stores,mode),done=completed(tx);done.catch(()=>{});
     try{const result=await operation(Object.fromEntries(stores.map(x=>[x,tx.objectStore(x)])));await done;return result;}catch(e){try{tx.abort();}catch{}await done.catch(()=>{});throw e;}}
   return {
