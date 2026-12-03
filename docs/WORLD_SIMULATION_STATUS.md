@@ -16,3 +16,16 @@ Local Node v22.16.0: 25/25 isolated tests, 0 failures. Synthetic 120 historical 
 
 ## Remaining
 Complete audit, real-engine adapter, authoritative finalized-operation receipt, integration patch to global validation and lifecycle, migration, estate regression, generation campaigns, all requested long-term checkpoints. No READY FOR INTEGRATION.
+
+## Stage C — preliminary compatibility patch
+- Added world-simulation-adapter.js and 12 isolated tests. Node v22.16.0: combined 37/37, duration 123.803533 ms, zero failures.
+- WORLD_SIMULATION_INTEGRATION.patch contains only proposed changes to lifecycle.js, events.js, validation.js. All protected production files in this branch remain unchanged.
+- Actual pinned engine sources were loaded in a temporary in-memory V8 runtime (JSON clone and fixed UUID; no Node filesystem). 120 synthetic completed historical records + 3 living: default validator rejects 123 records, default lifecycle blocks birth. Injected policy validates the full view and actual lifecycle creates resident-90, resulting in 124 records, one birth event and registered family record. Transition validation, supply, shelter, living cap, deterministic repeat and daily event forwarding passed. Unified hunks independently reapplied to exact source and compared to tested replacements.
+- Node reproducer tests/world-simulation-legacy-integration.mjs was syntax checked only; requires full checkout with patch.
+- Existing unmodified engine household regression: actual switchHero -> npc-0, then recordDeath. Hero money 48 -> 71 and food 12 -> 19, shadow zero, household removed, repeated death no change; validateState passes. V8 with narrative suggest stub; Node estate test syntax checked, not executed.
+- Original 3237-byte ZIP metadata found in Library; raw materialization denied ("This Project file does not have an authorized raw-byte materialization path"). SHA-256 cannot be checked.
+- Full checkout blocked by DNS (Could not resolve host: github.com); public codeload also inaccessible. GitHub connector read/write works; no CI trigger added.
+- Baseline campaign has no succession/deaths registry; legacy recordDeath does not store confirmed death day/cause. Migration needs historical death journal evidence and explicit retained-asset policy. Unallocated estate remains deferred; no automatic deletion.
+- Strict archive policy rejects changes to any archived NPC snapshot, including legitimate legacy succession relationship updates; integration needs an agreed immutable/objective record and historical reference model.
+- Last verified preceding commit: 4ede507234d4d15dab4333c76b635f7a62cbb761. Current commit is the commit containing this status file; query branch ref for exact SHA.
+- Status IN DEVELOPMENT. Full 97 regression tests, 100/300/500 campaigns, archival finalization provider, global persistence, and complete generation integration are NOT confirmed.
