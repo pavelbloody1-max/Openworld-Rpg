@@ -23,11 +23,12 @@ cp "$project_root/dist/assets/icon-192.png" "$stage/res/drawable/app_icon.png"
 "$tools_dir/aapt2" link -I "$android_jar" --manifest "$project_root/android/AndroidManifest.xml" \
   -A "$stage/assets" -R "$stage/resources.zip" --auto-add-overlay -o "$stage/resources.apk"
 
-src="$project_root/android/src/com/infiniteworlds/rpg/MainActivity.java"
+mapfile -d '' -t src < <(find "$project_root/android/src" -name '*.java' -print0)
+if [[ ${#src[@]} -eq 0 ]]; then echo 'Android Java sources missing' >&2; exit 1; fi
 if [[ -n "${IW_ANDROID_ECJ:-}" ]]; then
-  java -jar "$IW_ANDROID_ECJ" -source 8 -target 8 -bootclasspath "$android_jar" -d "$stage/classes" "$src"
+  java -jar "$IW_ANDROID_ECJ" -source 8 -target 8 -bootclasspath "$android_jar" -d "$stage/classes" "${src[@]}"
 else
-  javac -source 8 -target 8 -bootclasspath "$android_jar" -d "$stage/classes" "$src"
+  javac -source 8 -target 8 -bootclasspath "$android_jar" -d "$stage/classes" "${src[@]}"
 fi
 mapfile -d '' -t class_files < <(find "$stage/classes" -name '*.class' -print0)
 "$tools_dir/d8" --min-api 26 --lib "$android_jar" --output "$stage/dex" "${class_files[@]}"
