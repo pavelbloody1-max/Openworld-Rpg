@@ -1,7 +1,7 @@
 import {buildRequest,validateProposal,runTurn} from './ai-narrative-engine.js';
 const check=(condition,message)=>{if(!condition)throw Error(message)};
 const bytes=x=>new TextEncoder().encode(JSON.stringify(x)).length;
-const kinds=new Set(['fact','belief','rumor','memory','relationship','promise','event','goal']);
+const kinds=new Set(['fact','belief','rumor','memory','relationship','promise','event','goal','observation']);
 const basePerson=p=>({id:p.id,name:p.name,alive:p.alive,location:p.location});
 function viewFor(input,view){
   check(view&&typeof view.audience==='string'&&Array.isArray(view.records)&&view.records.length<=200,'Invalid audience context');
@@ -12,6 +12,11 @@ function viewFor(input,view){
   const records=[];
   for(const record of view.records){if(record?.audience!==view.audience)continue;check(kinds.has(record.kind)&&typeof record.text==='string'&&record.text.trim()&&record.text.length<=2000,'Invalid scoped record');records.push({kind:record.kind,text:record.text})}
   return {speaker,visibleAction,records};
+}
+// Trusted projection; foreign records and unrecognized fields never enter the saved view.
+export function snapshotAudience(input,view){
+  const {visibleAction,records}=viewFor(input,view);
+  return {audience:view.audience,visibleAction,records:records.map(r=>({...r,audience:view.audience}))};
 }
 // All scene facts and identity summaries must already be public to the audience.
 // A trusted memory adapter supplies the audience and the action that they observed.
@@ -35,9 +40,10 @@ export function validateScopedProposal(raw,input,view){
 }
 export async function runScopedTurn(input,deps,options={}){
   try{
+    input=structuredClone(input);deps={...deps};options={...options};
     const view=structuredClone(deps.view);const {visibleAction,records}=viewFor(input,view);
     // Only the authorized records become part of the idempotency input.
     const scoped={...input,narrativeView:{audience:view.audience,visibleAction,records}};
-    return await runTurn(scoped,{...deps,provider:async(_request,meta)=>validateScopedProposal(await deps.provider(buildScopedRequest(input,view,options),meta),input,view)},options);
+    return await runTurn(scoped,{...deps,provider:async(_request,meta)=>deps.provider(buildScopedRequest(input,view,options),meta),validateResponse:p=>validateScopedProposal(p,input,view)},options);
   }catch{return {status:'error',turnId:input?.turnId,code:'invalid_audience_context',events:[]}}
 }
