@@ -70,3 +70,53 @@ AMD EPYC 9V74, лимит cgroup 4 GiB, Node 22.16.0, --expose-gc --max-old-spac
 | 69: миграция старых записей | 9, 22 |
 | 70: основной сквозной сценарий | 28; дополнительные 8, 18, 23 |
 
+
+
+# FINAL QUALITY GATE — 2026-12-03
+
+This section supersedes earlier readiness/benchmark statements (retained above as implementation history).
+Direction 03 — NPC Memory, feature/061-npc-memory; shared base c0f1f8e7b0c9b057b6e84b0e8581d712e7194195; gate input c090b5461010f827608d6ba04367e91bfb261a91. Verified exact original code/test/benchmark Git blobs locally. Final implementation commit eedb72cb8969d0bf2ab2e06c9a8d22c49c125f90 (blob 1e702e2eb5afd2b7ec6251687bcb1d7b1630a406), new regressions fe3fffbda15c86c432d7f0fcfe4ff28da800a818 (3767d516b13def2316ca896a45cef6475d650856), skew test da4cf9fedb0ac4ea72c6fe9989f7bba37861e2d6 (ee86ed593408a3f95b3a54cf94f11fd16e86fd8e), benchmarks 05d522df81c4dd39c4cff9820fbaaa2231fd9b1c, contract ee47f5ad9ef37cf538752825d0d85c77f6fe4028. Final documentation commit SHA determined by verified branch HEAD (a commit cannot contain its own SHA).
+
+## Defects and fixes
+- Confirmed: Array.every skips holes and Set turns holes into undefined, JSON turns undefined into null; Array(1) accepted then restore rejects. Also sparse sceneParticipants and legacy map holes. New tests red: 4/6 failed before fix. Dense own-index validation/copy before conversion for all four ingress paths, including snapshot records/texts. Does not trust caller's every or iterator. Correct empty and duplicate participants still accepted; v1 unchanged.
+- Canonical numeric -0 normalized to 0; tested overridden caller iterator and JSON roundtrip. Structural validation rejects invalid/unknown participants, duplicates in canonical saved array, bad pool indexes, duplicate IDs, missing/cross-owner links, future time, corrupt arrays, without mutation of existing memory. check() is link check, not proof of authenticity.
+- Measured hot owner query ~85.7ms mean at 100k before; bounded per-query hit cache, same ranking. Chronological correction history binary upper bound; unsorted history fallback preserves tie semantics. 300 parameter sets x 3 query methods (900 comparisons) identical old/new, including snapshot equality, in local differential harness; original source verified against Git blob.
+- Identity/authorization: no cross-owner reads via get/canRead/search/context/summary, denied transfer, no summary revision change from hidden records, persistence and hero change. nm:opId is reversible by design; no secret-bearing ID allowed. Full metadata authorization and capability management remain mandatory integration work; timing side-channel proof not claimed.
+- Migration: exact repeat and object key reorder idempotent, changed data/array order conflict, changed prefix can duplicate. External immutable batch receipt, fixed asOf and source order, authoritative atomic migration required. Explicit author preserved via migrate(author), legacy actorId treated as participant; no invented date/actor. See contract.
+
+## Executed evidence
+
+Node 22.16.0, AMD EPYC 9V74, cgroup 4 GiB. node --test tests/npc-memory.test.mjs tests/npc-memory-gate.test.mjs: 38/38 groups PASS (28 unchanged + 10 added), 0 fail; fixed seed 0x6d2b79f5, 250 generated write iterations, roundtrip after each. New test blob and original tests verified; original test SHA 10730c5444e44db5839b0a0c1139c96e2261a499 unchanged. No regression weakening. Balanced five scenarios 100..500000 PASS. Skew A 1000/10000/50000/100000, B/C/D 100000 each, 7/7 PASS, individual processes. C ancient rescue and pending promise retained, D 99999 correction history. Full metrics and exact commands in NPC_MEMORY_BENCHMARKS.md. Original vs final same skew harness A mean search 85.6999 ->20.8666 ms; D historical get 1.3469 ->0.0207 ms. Balanced 500k snapshot 112496638 bytes unchanged, heap delta 278999336, process peak RSS 1226059776 bytes. No Android or real 500-year simulation claim. Existing 97 whole-engine regressions/central CI not executed in this gate; full repo not locally mounted, earlier DNS issue not retried. Central CI owned by headquarters. Execution Guard manual, no matching plugin skill available.
+
+## Updated coverage of original 70 scenarios
+VERIFIED = directly executed with controlled dependencies in 28 baseline groups and 10 new groups or load harness; PARTIAL = only subset of requirement verified; INTEGRATION REQUIRED = real cross-component policy/world/save wiring; ANDROID REQUIRED = actual device; NOT TESTED = not executed. This matrix is not a claim of full application quality. No group count substitutes for assertions.
+
+| Original IDs | Local status | Evidence / qualification |
+|---|---|---|
+|1–10|VERIFIED|empty, register, validation, IDs/time/source/participants, isolation; gate groups 1,4,6,7|
+|11–16|VERIFIED|first meeting, conversations, commitments, emotions, interpretations; original 3,8,18,23,25,28|
+|17–19|VERIFIED|idempotence, conflicting replay, revision; original 3,9,10; gate 6|
+|20–24|VERIFIED|controlled grant/denial across scopes, source metadata, own-view only; original 5,6,11,12,26,28; gate 5. Real authorize/scene policy INTEGRATION REQUIRED|
+|25–31|VERIFIED|claims, conflicts, historical status, tie/order; original 4,13,14,25; gate 8, skew D|
+|32|VERIFIED|future event/acquisition rejected; original 2,12|
+|33–38|VERIFIED|owner/participant/event/kind/time/keyword; original 1,7,15,25; gate 2|
+|39–42|VERIFIED|retrieval, old significance, promise priority, stable order; original 7,14,16,18,27; skew C, local differential|
+|43|VERIFIED|UTF-16 JSON budgets, record/count limits; original 7,17,20; gate 2. UTF-8 envelope INTEGRATION REQUIRED|
+|44|VERIFIED|owner-only results before presentation; original 6,26; gate 5|
+|45|PARTIAL|generic denial, no foreign counts/revisions/summary content, hidden metadata verified; no JS timing-channel proof; production logging/policy INTEGRATION REQUIRED|
+|46–48|VERIFIED|source type/actor, originals preserved, regenerated summary; original 17,27|
+|49–51|VERIFIED|controlled historical IDs and new hero own-view; original 8,18,24; gate 10. Actual registry/world succession INTEGRATION REQUIRED|
+|52–54|VERIFIED|explicit family transfer, no auto inheritance, established author; original 5,8,12,24,28; gate 5,9|
+|55–62|VERIFIED|JSON, restore, rights under controlled policy, index rebuild, idempotency, corruption/atomic rejection, deterministic replay; original 3,9,10,12,19,20,21,24,26,28; gate 1–8 and load. World+memory atomicity INTEGRATION REQUIRED|
+|63–64|VERIFIED|controlled long absence and multi-decade historical events, original 8,18,28, skew C. Not full world simulation|
+|65|VERIFIED|missing required dependencies rejected, controlled dependencies used; original 2|
+|66–67|VERIFIED|Cyrillic, Unicode codepoints, input and context limits; original 7,17,20; gate 6,7|
+|68|VERIFIED|5 balanced + 7 skew scenarios; ANDROID REQUIRED for target device|
+|69|PARTIAL|known old data, exact replay, key order, conflict, actor/time/source, explicit author; original 9,22; gate 3,9; batch receipt/whole-world migration INTEGRATION REQUIRED|
+|70|VERIFIED|full controlled political marriage scenario original 28; real narrative integration INTEGRATION REQUIRED|
+
+Separate gates: whole-engine regressions 97 NOT TESTED in this gate; centralized CI NOT TESTED; real save/archive, registry, world, AI Narrative and multi-audience integration INTEGRATION REQUIRED; mobile RAM/latency/UI ANDROID REQUIRED. No claim of whole-app readiness.
+
+## Freeze
+No new feature expansion, no save-schema/version changes, no merge/force push. Only NPC Memory files changed/added. Production module and both new tests read back byte-for-byte; old functional and balanced tests unchanged. The required documentation now includes audience mapping, opaque IDs and metadata policy, migration receipt, Persistence size/atomicity and streaming/chunking proposal. See NPC_MEMORY_CONTRACT.md and NPC_MEMORY_BENCHMARKS.md.
+Status of isolated component: READY FOR INTEGRATION — FROZEN, conditional on final documentation commit readback and branch diff verification. Stop expansion; only defect fixes or compatibility changes requested by headquarters. Integration remains explicitly unperformed.
