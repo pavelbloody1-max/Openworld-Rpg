@@ -1,0 +1,12 @@
+# World Simulation preliminary contract v1 — archive
+This is a proposal, not an agreed cross-component interface. No global state format change.
+- emptyArchive(): returns JSON-compatible {version:1,records:[],order:[]}.
+- partitionNPCs(state, archive, {isFinalized}): pure staged result {active, archive, deferred}; no input changes. Caller must supply a pure authoritative finalization predicate (id, death, revision) returning true only after family, household, inheritance, obligations and previous hero processing has completed. Missing predicate defers all deaths. Exceptions abort preparation. Historical record retains complete legacy NPC snapshot for lossless compatibility; do not expose private fields to narrative or UI. Do not copy the full family registry, lineage, or wills into archive. Keep these authoritative structures outside this module.
+- restoreNPCs(active, archive): detached full legacy view, preserving insertion order for existing records. No commit.
+- historicalNPC(archive,id): detached legacy record or null, internal trusted consumer only.
+- validateArchive(archive): true or throws on invalid structure, invalid chronology, live/dead conflict, asset residue, or duplicate IDs.
+- birthCapacity(active, archive, id, reserved=0): checks 20 living, <100 active/deferred including founder reservation, and identifier uniqueness across both stores. Not full birth eligibility; local resources and family rules remain with lifecycle.
+- All routines deterministic for equal inputs and pure dependency. Serialize with JSON; use validateArchive and restoreNPCs before publication. No external writes or independent ID generation.
+
+## INTEGRATION REQUEST (preliminary)
+World Simulation needs an authoritative atomic finalization receipt and a unified identity lookup from Registry. The death, family, estate and succession steps must commit together with receipt; the archive move and revision check must commit with world state. Persistence must preserve archive and exact order, family references and historical identity. Validators and historical birth checks must see all identities; active daily loops must not scan cold history. Legacy read projection preserves historical references but does not solve runtime performance or old count checks. No change to protected files yet. A receipt must identify campaign, NPC, death day, operation ID and committed revision; stale/conflicting receipts reject. Existing callbacks do not yet provide such proof. Test-only predicate is not a production dependency.
