@@ -1,11 +1,12 @@
 """Local DOM/component tests in real Chromium; not full-game or Android WebView tests."""
 from pathlib import Path
-import os, json
+import os, json, re
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 # In-memory fixture: does not navigate to a network origin.
-source = (ROOT / 'dist/ui/android-qa/interaction.js').read_text(encoding='utf-8')
+modules = ('scoped-action.js','data-budget.js','interaction.js')
+source = '\n'.join(re.sub(r'^import .*?;\n','',(ROOT / 'dist/ui/android-qa' / name).read_text(encoding='utf-8'),flags=re.M) for name in modules)
 css = (ROOT / 'dist/ui/android-qa/interaction.css').read_text(encoding='utf-8')
 html = '<main><section id="history"></section><textarea aria-label="Action"></textarea><button>Send</button></main>'
 fixture_css = 'body{background:#10141e;color:#eee;margin:12px;font:16px sans-serif}main{min-width:0}textarea{box-sizing:border-box;width:100%;font-size:16px}button{min-height:44px}'
@@ -17,7 +18,7 @@ with sync_playwright() as p:
     page=browser.new_page(viewport={'width':320,'height':640})
     page.set_content(html)
     page.add_style_tag(content=fixture_css+css)
-    # Module has no imports; expose its actual functions in the isolated document.
+    # Concatenate the actual modules for the isolated document; no network navigation.
     page.evaluate('() => {'+source.replace('export ', '')+load+'}')
     payload='<img src=x onerror="window.pwned=1"><script>window.pwned=1</script>\n\nАбзац 🦊'+('д'*1800)
     items=[{'status':'confirmed','kind':'npc','speaker':'Лиса','text':payload,'secret':'HIDDEN_SECRET'},{'status':'streaming','kind':'event','text':'UNCONFIRMED'},{'status':'confirmed','kind':'private','text':'HIDDEN_PRIVATE'}]

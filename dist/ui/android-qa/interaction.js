@@ -1,3 +1,5 @@
+import {openScopedActionController} from './scoped-action.js';
+import {boundedItems,boundedCursor,boundedQuery,boundedContext,boundedJSON,inspectPage} from './data-budget.js';
 // Proposed UI-only contract. No engine, storage, network or secret access.
 const kinds = Object.freeze({narration:'Повествование', hero:'Герой', npc:'Персонаж', event:'Событие', notice:'Уведомление'});
 const states = Object.freeze({idle:'Готово к вводу', pending:'Обработка…', confirmed:'Ход подтверждён', rejected:'Действие отклонено', retryable:'Можно повторить запрос', unknown:'Результат не подтверждён. Требуется проверка.'});
@@ -5,7 +7,11 @@ export const MAX_PAGE_SIZE = 50;
 
 // submit receives the same operationId on explicit, backend-authorized retry.
 // A thrown exception is ambiguous, not evidence that the operation was rejected.
-export function createActionController({submit, newId}) {
+export function createActionController(options) {
+  if (options?.context !== undefined) return openScopedActionController(options);
+  // Legacy isolated contract retained for the original regression suite only.
+  // Production wiring must supply context, store, lookup and getContext.
+  const {submit,newId}=options;
   if (typeof submit !== 'function' || typeof newId !== 'function') throw new TypeError('Dependencies required');
   let draft = '', operation = null, status = 'idle';
   function snapshot() { return Object.freeze({draft, status, message:states[status], operationId:operation?.operationId ?? null}); }
@@ -48,7 +54,7 @@ export function createActionController({submit, newId}) {
 // The caller must pass already-authorized records. This is not an authorization layer.
 // Only explicit confirmed records, allowlisted kinds and public fields are rendered.
 export function renderNarrativePage(container, items) {
-  if (!Array.isArray(items) || items.length > MAX_PAGE_SIZE) throw new RangeError('Invalid page size');
+  if (!boundedItems(items)) throw new RangeError('Invalid page size or data budget');
   const doc = container.ownerDocument;
   const fragment = doc.createDocumentFragment();
   let rendered = 0;
@@ -75,14 +81,14 @@ export function createPageReader({read, limit = MAX_PAGE_SIZE}) {
   if (typeof read !== 'function' || !Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE) throw new TypeError('Invalid reader');
   let generation = 0;
   function invalidate() { generation++; }
-  async function load({cursor = null, contextId, query = ''} = {}) {
-    if (typeof contextId !== 'string' || !contextId) throw new TypeError('Context required');
+  async function load({cursor = null, contextId, query = '', revision, filters} = {}) {
+    if (!boundedContext(contextId)) throw new TypeError('Context required');
     const ticket = ++generation;
+    if (!boundedCursor(cursor)||!boundedQuery(query)||revision!==undefined&&(!Number.isSafeInteger(revision)||revision<0)||filters!==undefined&&!boundedJSON(filters,{maxBytes:4096})) return {status:'error'};
     try {
-      const result = await read({cursor, contextId, query, limit});
+      const result = await read({cursor,contextId,query,limit,...(revision===undefined?{}:{revision}),...(filters===undefined?{}:{filters})});
       if (ticket !== generation) return {status:'stale'};
-      if (!result || !Array.isArray(result.items) || result.items.length > limit || result.contextId !== contextId) return {status:'error'};
-      return {status:'ready',items:result.items,nextCursor:result.nextCursor ?? null,previousCursor:result.previousCursor ?? null};
+      return inspectPage(result,{contextId,limit,revision});
     } catch { return {status:ticket === generation ? 'error' : 'stale'}; }
   }
   return Object.freeze({load,invalidate});
