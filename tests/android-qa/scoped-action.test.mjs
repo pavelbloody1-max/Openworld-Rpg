@@ -53,3 +53,12 @@ test('duplicate taps while pending and malformed persisted cross-hero state',asy
 test('context change while pending record saved prevents dispatch',async()=>{
   const d=deferred(),started=deferred(),store=memoryStore();let writes=0;const f=fixture({store:{read:store.read,write:async(...args)=>{if(++writes===2){started.resolve();await d.promise}return store.write(...args)}},submit:()=>assert.fail()});const c=await f.open();await c.edit('ход');const p=c.send();await started.promise;f.move({...base,campaignId:'new'});d.resolve();const s=await p;assert.equal(s.status,'unknown');assert.equal(s.displayable,false);
 });
+test('new committed revision opens fresh controller without repeating turn',async()=>{
+  const f=fixture();const c=await f.open();await c.edit('ход');await c.send();const next={...base,revision:8};f.move(next);const fresh=await openScopedActionController({...f.deps,context:next});assert.equal(fresh.snapshot().status,'idle');assert.equal(fresh.snapshot().displayable,true);assert.equal(fresh.snapshot().previousConfirmed,true);await fresh.edit('следующий ход');await fresh.send();assert.equal(f.calls(),2);
+});
+test('terminal prior draft may be explicitly carried to current scene, never sent automatically',async()=>{
+  const f=fixture({submit:async op=>envelope(op,{status:'rejected',events:[]},{noCommit:true})});const c=await f.open();await c.edit('старый текст');await c.send();const next={...base,sceneId:'garden',revision:8};f.move(next);const fresh=await openScopedActionController({...f.deps,context:next});assert.equal(fresh.snapshot().displayable,false);assert.equal(fresh.snapshot().draft,'');const s=await fresh.startNewDraft({usePrevious:true});assert.equal(s.draft,'старый текст');assert.equal(s.status,'idle');assert.equal(s.displayable,true);
+});
+test('unknown outcome can become retryable only through trusted reconciliation',()=>{
+  const op={...base,turnId:'x',operationId:'x',text:'ход'},x=envelope(op,{status:'unknown',events:[]},{noCommit:true,safeToRetry:true});assert.equal(adaptNarrativeResult(op,x).status,'unknown');assert.equal(adaptNarrativeResult(op,x,{reconciled:true}).status,'retryable');
+});

@@ -53,7 +53,7 @@ export function createActionController(options) {
 
 // The caller must pass already-authorized records. This is not an authorization layer.
 // Only explicit confirmed records, allowlisted kinds and public fields are rendered.
-export function renderNarrativePage(container, items) {
+export function renderNarrativePage(container, items, {openDetail}={}) {
   if (!boundedItems(items)) throw new RangeError('Invalid page size or data budget');
   const doc = container.ownerDocument;
   const fragment = doc.createDocumentFragment();
@@ -69,6 +69,9 @@ export function renderNarrativePage(container, items) {
     body.className = 'iw-narrative-text';
     body.textContent = item.text;
     article.append(label,body);
+    if (item.detailAvailable===true && typeof item.id==='string' && /^[A-Za-z0-9_:-]{1,100}$/.test(item.id) && typeof openDetail==='function') {
+      const button=doc.createElement('button');button.type='button';button.className='iw-qa-button';button.textContent='Открыть текст по частям';button.addEventListener('click',()=>openDetail(item.id));article.append(button);
+    }
     fragment.append(article);
     rendered++;
   }
