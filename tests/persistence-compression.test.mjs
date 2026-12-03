@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
+import { encodePersistenceGzip } from '../dist/game/persistence-compression.js';
+const payload={state:{id:'world',revision:2,name:'Долина 🌿'},history:[{id:'one',text:'\u0000\ud800'}, {id:'two',events:[1,null,true]}]};
+const json=JSON.stringify(payload);
+const expected=JSON.stringify({format:'infinite-worlds',version:6,sha256:createHash('sha256').update(json).digest('hex'),payload});
+const decode=async blob=>gunzipSync(Buffer.from(await blob.arrayBuffer())).toString('utf8');
+test('v6 envelope byte compatibility and Unicode',async()=>assert.equal(await decode(await encodePersistenceGzip(payload)),expected));
+test('expanded UTF-8 exact boundary',async()=>{const n=Buffer.byteLength(expected);assert.equal(await decode(await encodePersistenceGzip(payload,{maxExpandedBytes:n})),expected);await assert.rejects(encodePersistenceGzip(payload,{maxExpandedBytes:n-1}),/expanded/);});
+test('compressed exact boundary',async()=>{const size=(await encodePersistenceGzip(payload)).size;assert.equal((await encodePersistenceGzip(payload,{maxCompressedBytes:size})).size,size);await assert.rejects(encodePersistenceGzip(payload,{maxCompressedBytes:size-1}),/compressed/);});
+test('aborted export',async()=>{const c=new AbortController();c.abort();await assert.rejects(encodePersistenceGzip(payload,{signal:c.signal}),{name:'AbortError'});});
+test('reject unsupported root',async()=>{await assert.rejects(encodePersistenceGzip(undefined),TypeError);});
