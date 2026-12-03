@@ -30,7 +30,7 @@ export function buildScopedRequest(input,view,{maxBytes=24000}={}){
 }
 export function validateScopedProposal(raw,input,view){
   const {speaker}=viewFor(input,view);const proposal=validateProposal(raw,input);
-  if(speaker)check(proposal.operations.every(o=>o.type==='dialogue'&&o.actor===speaker.id),'Speaker proposal exceeded scope');
+  if(speaker)check(proposal.clarification===null&&proposal.operations.every(o=>o.type==='dialogue'&&o.actor===speaker.id),'Speaker proposal exceeded scope');
   return proposal;
 }
 export async function runScopedTurn(input,deps,options={}){
