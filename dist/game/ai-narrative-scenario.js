@@ -20,3 +20,12 @@ export function validateScenario(source,raw){
   array(p.conflicts,40).forEach(c=>{fields(c,['reason','evidence']);text(c.reason,1000);array(c.evidence,10).forEach(span);require(c.evidence.length>=2,'Conflict requires source evidence')});
   return {source,status:p.conflicts.length?'conflict':'proposed',...p};
 }
+// A proposal never creates a world. The caller must confirm and apply it through the engine.
+export async function proposeScenario(source,provider,{timeoutMs=30000}={}){
+  let timer;const abort=new AbortController();
+  try{
+    const request=createScenarioRequest(source);require(typeof provider==='function'&&Number.isInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=90000,'Invalid scenario provider');
+    const answer=await Promise.race([Promise.resolve().then(()=>provider(request,{signal:abort.signal})),new Promise((_,reject)=>{timer=setTimeout(()=>{reject(Object.assign(Error('Scenario timeout'),{code:'timeout'}));abort.abort()},timeoutMs)})]);
+    return validateScenario(source,answer);
+  }catch(e){return {status:'error',source,code:['timeout','unavailable','rate_limit','http_error','invalid_response'].includes(e?.code)?e.code:'invalid_scenario_response'}}finally{clearTimeout(timer)}
+}
