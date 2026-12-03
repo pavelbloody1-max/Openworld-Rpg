@@ -66,3 +66,92 @@ test('56 canonical field order yields byte-identical persisted operations',()=>{
 test('57 multiline biography is retained and Russian ё/е search is compatible',()=>{const {r,id}=seeded({name:'Ёлка',biography:'Первая строка\nВторая строка'});assert.equal(r.get(id).profile.biography,'Первая строка\nВторая строка');assert.equal(r.searchAdmin({name:'Елка'})[0].id,id);assert.throws(()=>r.register(input('op-2',{name:'Имя\nДругое'})));});
 test('58 reputation remains external and hidden unless authorized',()=>{const r=make({listExisting:()=>[{...external[0],reputation:{hero:20}}],canRead:({field,context})=>field==='id'||context==='allowed'});r.attach({operationId:'a',id:'npc-0',reason:reason()});assert.equal(r.getVisible('npc-0').reputation,undefined);assert.deepEqual(r.getVisible('npc-0','allowed').reputation,{hero:20});assert.equal(r.serialize().records[0].reputation,undefined);assert.throws(()=>r.update(update('npc-0',{reputation:{hero:50}})));});
 test('59 former avatar occupation and explicit race are not replaced by generic family defaults',()=>{const state={npcs:[{id:'npc-0',name:'Ивар',role:'merchant',age:60,reputation:{hero:10}}],avatars:{'npc-0':{profile:{id:'npc-0',name:'Ивар',occupation:'Маг',race:'Эльф'}}},family:{people:{'npc-0':{profile:{race:'Человек'}}}}};const s=baselineNPCSnapshot(state)[0];assert.equal(s.profile.occupation,'Маг');assert.equal(s.profile.race,'Эльф');assert.deepEqual(s.reputation,{hero:10});});
+
+test('60 max-length Cyrillic and Unicode name/surname: register, search, duplicates, restore and replay',()=>{
+  const d=deps({canRead:()=>true}), r=createNPCRegistry(d);
+  const name='Ё'.repeat(398)+'🦊', surname='Ｆ'.repeat(398)+'éЖ';
+  assert.equal(name.length,400);assert.equal(surname.length,400);
+  const full=name+' '+surname;assert.equal(full.length,801);
+  const p=input('long-name',{name,surname});const receipt=r.register(p), {id}=receipt;
+  for(const q of [{name},{surname},{name:full},{name,surname},{name:'е'.repeat(398)+'🦊'+' '+'f'.repeat(398)+'Éж'}]){
+    assert.equal(r.searchAdmin(q)[0].id,id);assert.equal(r.search(q)[0].id,id);
+  }
+  assert.ok(r.findDuplicates({profile:p.profile}).some(x=>x.id===id&&x.reasons.includes('full-name')));
+  const before=JSON.stringify(r.serialize());code(()=>r.register({...p,operationId:'long-name-2'}),'DUPLICATE_REVIEW');assert.equal(JSON.stringify(r.serialize()),before);
+  const restored=createNPCRegistry(d,JSON.parse(before));assert.equal(JSON.stringify(restored.serialize()),before);
+  assert.deepEqual(restored.register(p),receipt);assert.equal(restored.searchAdmin({name:full})[0].id,id);
+  code(()=>restored.register({...p,operationId:'long-name-2'}),'DUPLICATE_REVIEW');
+  assert.notEqual(restored.register({...p,operationId:'long-name-2',distinctFrom:[id]}).id,id);
+  assert.equal(restored.validate(),true);
+});
+test('61 full name bound is specific to name queries; profile and other bounds unchanged',()=>{
+  const r=make();for(const key of ['name','surname'])assert.throws(()=>r.register(input('bad',{name:'Мира',[key]:'Я'.repeat(401)})));
+  assert.throws(()=>r.searchAdmin({name:'Я'.repeat(802)}));assert.throws(()=>r.search({surname:'Я'.repeat(401)}));
+  assert.throws(()=>r.searchAdmin({occupation:'Я'.repeat(401)}));assert.equal(r.serialize().next,1);
+});
+test('62 long external full name and restricted surname search',()=>{
+  const name='А'.repeat(400),surname='Б'.repeat(400),full=name+' '+surname;
+  const r=make({listExisting:()=>[{id:'npc-0',profile:{name,surname}}],canRead:({field})=>['id','name'].includes(field)});
+  assert.equal(r.searchAdmin({name:full})[0].id,'npc-0');assert.equal(r.search({name}).length,1);assert.deepEqual(r.search({name:full}),[]);
+  assert.equal(r.findDuplicates({profile:{name,surname}})[0].id,'npc-0');
+});
+test('63 external reputation snapshot cannot be mutated outside refresh',()=>{
+  const source=[{id:'npc-0',profile:{name:'Мира'},reputation:{hero:10}}];
+  const r=make({listExisting:()=>source,canRead:()=>true});source[0].reputation.hero=90;
+  r.attach({id:'npc-0',operationId:'attach',reason:reason()});assert.deepEqual(r.get('npc-0').reputation,{hero:10});
+  r.refresh();assert.deepEqual(r.getVisible('npc-0').reputation,{hero:90});
+});
+test('64 same-operation reentrant write cannot overwrite receipt or leave an orphan',()=>{
+  let r, nested=false;const d=deps({validate:()=>{if(!nested){nested=true;r.register(input('same',{name:'Внутренний'}));}return true;}});
+  r=createNPCRegistry(d);const before=r.serialize();code(()=>r.register(input('same',{name:'Внешний'})),'REENTRANT_OPERATION');
+  assert.deepEqual(r.serialize(),before);assert.equal(r.validate(),true);assert.equal(r.register(input('same',{name:'Внешний'})).id,'registry-1');
+});
+test('65 context callback cannot recursively install a colliding native ID',()=>{
+  let r, nested=false;const d=deps({getContext:()=>{if(!nested){nested=true;r.register(input('inner',{name:'Внутренний'}));}return {};}});
+  r=createNPCRegistry(d);const before=r.serialize();code(()=>r.register(input('outer',{name:'Внешний'})),'REENTRANT_OPERATION');
+  assert.deepEqual(r.serialize(),before);assert.equal(r.register(input('outer',{name:'Внешний'})).id,'registry-1');assert.equal(r.validate(),true);
+});
+test('66 defensive callback inputs, returned views, receipts and snapshots',()=>{
+  const r=make({validate:({input})=>{if(input.profile)input.profile.name='Подмена';return true;},canRead:({value})=>{if(Array.isArray(value))value.push('Подмена');return true;}});
+  const p=input('op',{name:'Мира',aliases:['Сова']});const receipt=r.register(p);receipt.id='bad';p.profile.aliases.push('Лис');
+  const id='registry-1';r.searchAdmin({name:'Мира'})[0].profile.aliases.push('Тая');r.getVisible(id).profile.aliases.push('Лира');r.serialize().records[0].profile.aliases.push('Ян');
+  assert.deepEqual(r.get(id).profile,{aliases:['Сова'],name:'Мира'});assert.deepEqual(r.register(input('op',{name:'Мира',aliases:['Сова']})),{id,revision:0});assert.equal(r.validate(),true);
+});
+test('67 failed callback on update and refresh leaves records, receipts and indexes intact',()=>{
+  let bad=false;const {r,id}=seeded({name:'Мира'},{getContext:()=>{if(bad)throw new Error('context failure');return {locationId:'place-0'};}});
+  const before=JSON.stringify(r.serialize());bad=true;assert.throws(()=>r.update(update(id,{name:'Лира'})),/context failure/);assert.throws(()=>r.refresh(),/context failure/);
+  assert.equal(JSON.stringify(r.serialize()),before);assert.equal(r.searchAdmin({name:'Мира'})[0].id,id);assert.deepEqual(r.searchAdmin({name:'Лира'}),[]);
+  bad=false;assert.equal(r.update(update(id,{name:'Лира'})).revision,1);assert.equal(r.validate(),true);
+});
+test('68 restore rejects tampered IDs, receipts, next and external ownership',()=>{
+  const {r,id}=seeded({name:'Мира'});r.update(update(id,{name:'Лира'}));const s=r.serialize();
+  for(const mutate of [x=>x.next++,x=>x.records[0].id='registry-9',x=>x.operations[1].result.revision=7,x=>x.operations.push(x.operations[0]),x=>x.records[0].profile.name='Подмена']){
+    const copy=structuredClone(s);mutate(copy);assert.throws(()=>createNPCRegistry(deps(),copy));
+  }
+  code(()=>createNPCRegistry(deps({isReserved:()=>true}),s),'ID_RESERVED');code(()=>createNPCRegistry(deps({listExisting:()=>[{id,profile:{name:'Другой'}}]}),s),'OWNERSHIP_CONFLICT');
+  assert.deepEqual(createNPCRegistry(deps(),s).serialize(),s);
+});
+test('69 archived external identity remains stable across refresh, restore and reattach',()=>{
+  let source=[{id:'heir-7',profile:{name:'Мира'},age:120}];const d=deps({listExisting:()=>source});const r=createNPCRegistry(d);
+  const a={id:'heir-7',operationId:'attach',reason:reason()};r.attach(a);r.update(update(a.id,{aliases:['Сова']}));const snapshot=r.serialize();
+  source=[];code(()=>r.refresh(),'EXTERNAL_UNAVAILABLE');assert.deepEqual(r.serialize(),snapshot);code(()=>createNPCRegistry(d,snapshot),'UNKNOWN_EXTERNAL');
+  source=[{id:'heir-7',profile:{name:'Мира'},age:120}];const restored=createNPCRegistry(d,snapshot);assert.equal(restored.get(a.id).profile.aliases[0],'Сова');assert.deepEqual(restored.attach(a),{id:a.id,revision:0});
+  assert.equal(restored.attach({...a,operationId:'attach-again'}).id,a.id);assert.equal(restored.serialize().records.length,1);
+});
+test('70 ownership conflicts on external supplemental fields fail without cache mutation',()=>{
+  let source=[{id:'npc-0',profile:{name:'Мира'}}];const r=make({listExisting:()=>source});r.attach({id:'npc-0',operationId:'attach',reason:reason()});r.update(update('npc-0',{aliases:['Сова']}));
+  const before=r.serialize();source=[{id:'npc-0',profile:{name:'Мира',aliases:['Лис']}}];code(()=>r.refresh(),'OWNERSHIP_CONFLICT');assert.deepEqual(r.serialize(),before);assert.equal(r.searchAdmin({alias:'Сова'})[0].id,'npc-0');assert.deepEqual(r.searchAdmin({alias:'Лис'}),[]);
+});
+test('71 reserved-ID callback cannot mutate registry or consume an ID',()=>{
+  let r, nested=false;const d=deps({isReserved:()=>{if(!nested){nested=true;r.register(input('inner',{name:'Другой'}));}return false;}});
+  r=createNPCRegistry(d);const before=r.serialize();code(()=>r.register(input()),'REENTRANT_OPERATION');assert.deepEqual(r.serialize(),before);assert.equal(r.register(input()).id,'registry-1');
+});
+test('72 access callback cannot update, refresh, or validate registry recursively',()=>{
+  let r, action;const d=deps({canRead:()=>{if(action)action();return true;}});r=createNPCRegistry(d);const {id}=r.register(input());const before=r.serialize();
+  for(const a of [()=>r.update(update(id,{name:'Лира'})),()=>r.refresh(),()=>r.validate()]){action=a;code(()=>r.search({name:'Мира'}),'REENTRANT_OPERATION');assert.deepEqual(r.serialize(),before);}
+  action=null;assert.equal(r.search({name:'Мира'})[0].id,id);assert.equal(r.validate(),true);
+});
+test('73 external snapshot and integrity callbacks cannot mutate original registry',()=>{
+  let r, action;const d=deps({listExisting:()=>{if(action)action();return [];}});r=createNPCRegistry(d);const {id}=r.register(input());const before=r.serialize();
+  action=()=>r.update(update(id,{name:'Лира'}));code(()=>r.refresh(),'REENTRANT_OPERATION');code(()=>r.validate(),'REENTRANT_OPERATION');assert.deepEqual(r.serialize(),before);action=null;assert.equal(r.validate(),true);
+});

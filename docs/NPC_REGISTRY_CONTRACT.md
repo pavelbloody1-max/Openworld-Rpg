@@ -1,5 +1,7 @@
 # NPC Registry — proposed integration contract 1.0
 
+Final quality gate revision (backward-compatible contract 1.0; component snapshot v1 unchanged).
+
 Owner: 01 — Infinite Worlds | NPC Registry. Branch: `feature/061-npc-registry`.
 Baseline: `c0f1f8e7b0c9b057b6e84b0e8581d712e7194195` (app 0.6.0).
 This is the tested component API, not an already approved cross-team interface. No existing game files are modified. ESM, no runtime dependencies, no platform-specific Node APIs in production.
@@ -42,7 +44,7 @@ For **external** identities, `listExisting()` is authoritative. Attaching an exi
 | `getContext(id)` | native ID → `{locationId?,age?,birthDay?,reputation?}` or null/undefined | Read current externally owned facts; when supplied, no fallback to initial location. Must be deterministic within transaction, no mutation. In live world required to avoid stale staging hints. |
 | `canRead({id,field,value,context})` | candidate field and trusted access context → strict true for allowed | Missing/false denies; must authorize `id` before any public data. A list or reputation map is treated as one field; return true only when all values may be disclosed. Do not pass an untrusted LLM-supplied context as authority. |
 
-Use a single writer/transaction; do not call mutators recursively from callbacks. Refresh external snapshots at every confirmed world change before any new operation, not on every lookup. If the external source fails or conflicts, `refresh()` throws before changing cached state. Previous view then remains available only as a stale snapshot; caller must stop the transaction rather than continuing with stale data. Callbacks must not make nondeterministic decisions or asynchronous network requests. Registry does not mutate external state. Caller must include registry snapshot and world changes in the same commit/rollback boundary.
+Use a single writer/transaction; do not call mutators recursively from callbacks. A same-instance callback attempting `register`, `attach`, `update`, `refresh` or `validate` is rejected with `REENTRANT_OPERATION` before any mutation; the guard is released on exceptions. It also guards callbacks made by `validate()` during reconstruction. Callbacks remain trusted: this guard does not coordinate multiple registry instances or undo external side effects. External descriptors, including reputation, are captured by value during successful refresh; later mutation of the supplied descriptor cannot affect the captured snapshot. Refresh external snapshots at every confirmed world change before any new operation, not on every lookup. If the external source fails or conflicts, `refresh()` throws before changing cached state. Previous view then remains available only as a stale snapshot; caller must stop the transaction rather than continuing with stale data. Callbacks must not make nondeterministic decisions or asynchronous network requests. Registry does not mutate external state. Caller must include registry snapshot and world changes in the same commit/rollback boundary.
 
 ## 4. Public API of the component
 
@@ -68,9 +70,11 @@ The object returned by `createNPCRegistry` exposes engine-only/admin and restric
 | `validate()` | no args | Returns true after reconstructing a fresh registry from current snapshot and dependencies; otherwise throws. No current state mutation. |
 | `baselineNPCSnapshot(state)` | existing engine state | Read-only external descriptor array sorted by exact ID. Source precedence lineage → former avatars → current residents + family → current hero, deduplicated by ID. Retains former avatar occupation and explicit race, active hero age/name/location, birth day from resident shadow. Role code is fallback when no actual occupation; can be labeled by engine. No inferred missing facts or archive reads. |
 
+Search text limits are measured before normalization in UTF-16 code units: `name` accepts up to 801 (400 + separator + 400) for a complete name, while every other text criterion retains its 400 limit. Individual name/surname profile fields remain limited to 400; registration and duplicate review use the same search contract.
+
 Search criteria: `id`, `name` (given/full as supported by known surname), `surname`, `nickname`, `alias`, `occupation`, `stateId`, `peopleId`, `clanId`, `organizationId`, `factionId`, `roleKey`, `significance`, `locationId`. AND combination, exact match after appropriate normalization. Derived `Map` indexes for all criteria, ID lookup O(1) typical; candidate intersections start at smallest set. Common broad matches require sorting candidate IDs and may scan all *matching* records; public filtering can scan denied candidates. Indexes are never persisted. No arbitrary substring search or inferred alias.
 
-`Error.code` values are stable for this version (ordinary JS callback exceptions propagate). Common structural errors: `INVALID_DATA`, `INVALID_OPERATION_ID`, `INVALID_OPERATION`, `NAME_REQUIRED`, `INVALID_REASON`, `INVALID_LIMIT`, `INVALID_CURSOR`, `EMPTY_QUERY`, `EMPTY_UPDATE`, `INVALID_DEPENDENCIES`, `MISSING_DEPENDENCY`, `INVALID_DEPENDENCY_RESULT`, `WORLD_REJECTED`, `ID_EXHAUSTED`, `ID_RESERVED`, `EXTERNAL_ID_CONFLICT`, `EXTERNAL_UNAVAILABLE`, `INVALID_EXTERNAL`, `INVALID_LOCATION`, `INVALID_AGE`, `INVALID_BIRTH`, `INVALID_REPUTATION`, `OWNERSHIP_CONFLICT`, `INVALID_SNAPSHOT`, `INVALID_ID_SEQUENCE`, `INVALID_RECEIPT`, `REVISION_EXHAUSTED`. Error messages are machine codes; UI localization belongs to caller. Failed operations create no receipt and may be corrected/retried. Successful receipts must be retained for lifetime of world unless a future approved Persistence protocol preserves exact idempotence equivalently.
+`Error.code` values are stable for this version (ordinary JS callback exceptions propagate). Common structural errors: `INVALID_DATA`, `INVALID_OPERATION_ID`, `INVALID_OPERATION`, `NAME_REQUIRED`, `INVALID_REASON`, `INVALID_LIMIT`, `INVALID_CURSOR`, `EMPTY_QUERY`, `EMPTY_UPDATE`, `INVALID_DEPENDENCIES`, `MISSING_DEPENDENCY`, `INVALID_DEPENDENCY_RESULT`, `WORLD_REJECTED`, `ID_EXHAUSTED`, `ID_RESERVED`, `EXTERNAL_ID_CONFLICT`, `EXTERNAL_UNAVAILABLE`, `INVALID_EXTERNAL`, `INVALID_LOCATION`, `INVALID_AGE`, `INVALID_BIRTH`, `INVALID_REPUTATION`, `OWNERSHIP_CONFLICT`, `INVALID_SNAPSHOT`, `INVALID_ID_SEQUENCE`, `INVALID_RECEIPT`, `REVISION_EXHAUSTED`, `REENTRANT_OPERATION`. Error messages are machine codes; UI localization belongs to caller. Failed operations create no receipt and may be corrected/retried. Successful receipts must be retained for lifetime of world unless a future approved Persistence protocol preserves exact idempotence equivalently.
 
 Example (engine-side; dependencies supplied by integration):
 
@@ -90,13 +94,15 @@ const publicProfile = registry.getVisible(receipt.id, trustedAccessContext);
 
 ## 6. Integration requests — proposed to 00 Главный штаб
 
+Final quality gate: all four requests reviewed and remain proposed, not integrated. Native/external ownership, exact case-sensitive IDs, stable operation IDs, atomic world+registry transaction, default-deny field access and restoration of historical attachments/receipts are unchanged. Only the derived full-name query bound and same-instance callback guard are clarified above.
+
 ### INTEGRATION REQUEST — world transaction and identity ownership
 
 * Direction: NPC Registry. Required components: game state/validation, AI Narrative, World Simulation.
 * Reason: baseline `validateTransition` accepts only newborn additions and rejects rename; baseline NPC schema requires catalog role, faction, location, living state, etc. Direct insertion of a registry proposal is invalid.
 * Proposed interface: trusted synchronous `validate({kind,input})`, `isReserved(id)`, `listExisting()`, `getContext(id)`; game transaction uses registry receipt to create an approved native shell/derived projection and owns world attributes. Same registry-native ID must be excluded from external identity list; use external context. No independent duplicate identity data. Main decides field ownership and controlled changes of existing NPC profile; a native profile can be projected to legacy UI and logic only as derived data.
 * Input: validated proposal + confirmed event/turn ID, current world revision; output: receipt and atomic committed world+registry state or failure with no state changes.
-* Errors: missing/invalid dependency, duplicate review, stale revision, external ownership collision, world rejection, state validation failure. Caller must rollback both parts on any failure.
+* Errors: missing/invalid dependency, duplicate review, stale revision, external ownership collision, world rejection, state validation failure. Caller must rollback both parts on any failure, including `REENTRANT_OPERATION`. Do not invoke registry mutations in policy/context callbacks.
 * Required changes (not made): approve `dist/game/validation.js`, `session.js`/transaction, `npc.js`/state representation, family/lifecycle adaptation, catalog role mapping and NPC limit policy with owners. Preserve initial `npc-*`, `resident-*`, `hero`, `heir-*`, active shadow, lineage, legacy saves and birth/death restrictions. No forced migration of unknown profile details.
 * Integration tests: AI-introduced NPC appears exactly once, same operation retried across restart; repeated tavern visit returns same ID; confirmed replacement creates different ID; rename/promotion/movement, family refs, controlled hero succession, external archive lookup, no asset loss; run original 97 tests and paired scale tests within 500 years if main approves.
 
@@ -120,3 +126,17 @@ const publicProfile = registry.getVisible(receipt.id, trustedAccessContext);
 * Reason: baseline CI triggers only develop push or archive PR; feature branch tests are not included. Need approved CI coverage without changing workflows here.
 * Proposed commands: `node tests/npc-registry.test.mjs`; `node --expose-gc tests/npc-registry-load.test.mjs 100`; repeat 1000, 10000; `npm test` original suite on integrated checkout. Load results environment-dependent, not a pass/fail latency threshold.
 * Required changes: main-approved test script/workflow wiring only after merge; Android UI must consume redacted views, not raw snapshot. Integration tests: mobile browser/Android memory and UI, save/restart, legacy functionality, approved CI evidence. No APK work in registry branch.
+
+## 7. Independent quality-gate commands
+
+From the repository root (existing `package.json` sets `type: module`), Node.js 22.16.0, no npm installation, external services, credentials or input files needed. Tests use synthetic deterministic fixtures and built-in Node modules. Each command must exit 0. A nonzero exit is a failure; the functional runner must report 73 tests passed, zero failed/skipped. Benchmark commands each emit one JSON object with the requested `n`, 10,000 samples for each lookup/search, memory/time/size measurements and byte-identical restore assertions. No fixed latency threshold; benchmark values depend on host.
+
+```sh
+node --version
+node --test tests/npc-registry.test.mjs
+node --expose-gc tests/npc-registry-load.test.mjs 100
+node --expose-gc tests/npc-registry-load.test.mjs 1000
+node --expose-gc tests/npc-registry-load.test.mjs 10000
+```
+
+For the standalone five-file patch without the repository `package.json`, prepend `--experimental-default-type=module` after `node` to the four test commands. After authorized integration run the existing `npm test` and approved Android/CI checks separately. No CI workflow or global save schema is changed in this direction.

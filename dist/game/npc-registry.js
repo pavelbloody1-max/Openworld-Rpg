@@ -3,7 +3,8 @@ const fail = code => { throw Object.assign(new Error(code), {code}); };
 const check = (ok, code='INVALID_DATA') => { if (!ok) fail(code); };
 const obj = x => x !== null && typeof x === 'object' && [Object.prototype,null].includes(Object.getPrototypeOf(x));
 const idOK = x => typeof x === 'string' && /^[a-z0-9-]{1,80}$/i.test(x);
-const textOK = (x,n=400) => typeof x === 'string' && x.length<=n && x.trim().length>0 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(x);
+const PROFILE_TEXT_MAX = 400, FULL_NAME_MAX = 2 * PROFILE_TEXT_MAX + 1;
+const textOK = (x,n=PROFILE_TEXT_MAX) => typeof x === 'string' && x.length<=n && x.trim().length>0 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(x);
 const int = (x,min=0,max=Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(x)&&x>=min&&x<=max;
 const own = (o,k) => Object.hasOwn(o,k);
 const cmp = (a,b) => a<b?-1:a>b?1:0;
@@ -26,7 +27,7 @@ function profile(x,requireName=false){
   keys(x,fields); if(requireName)check(own(x,'name'),'NAME_REQUIRED');
   for(const [k,v] of Object.entries(x)){
     if(multi.includes(k))check(Array.isArray(v)&&v.length<=40&&Array.from(v).every(t=>textOK(t))&&new Set(v.map(norm)).size===v.length);
-    else check(refs.has(k)?idOK(v):textOK(v,k==='biography'?2400:400)&&(!['name','surname'].includes(k)||!/[\r\n\t]/u.test(v)));
+    else check(refs.has(k)?idOK(v):textOK(v,k==='biography'?2400:PROFILE_TEXT_MAX)&&(!['name','surname'].includes(k)||!/[\r\n\t]/u.test(v)));
   }
   return JSON.parse(canonical(x));
 }
@@ -70,7 +71,7 @@ function values(view,k){
   if(k==='name'&&p.name&&p.surname){const suffix=' '+norm(p.surname), full=norm(p.name);return full.endsWith(suffix)?[p.name,full.slice(0,-suffix.length)]:[p.name,p.name+' '+p.surname];}
   return p[k]===undefined?[]:[p[k]];
 }
-function query(q){keys(q,searchKeys);check(Object.keys(q).length>0,'EMPTY_QUERY');for(const [k,v] of Object.entries(q))check(k==='significance'?int(v,1,3):textOK(v,400));return q;}
+function query(q){keys(q,searchKeys);check(Object.keys(q).length>0,'EMPTY_QUERY');for(const [k,v] of Object.entries(q))check(k==='significance'?int(v,1,3):textOK(v,k==='name'?FULL_NAME_MAX:PROFILE_TEXT_MAX));return q;}
 function match(view,q){return Object.entries(q).every(([k,v])=>values(view,k).some(s=>indexValue(k,s)===indexValue(k,v)));}
 function limitOK(n){check(int(n,1,100),'INVALID_LIMIT');return n;}
 function reputationOK(v){return obj(v)&&Object.keys(v).length<=64&&Object.entries(v).every(([k,n])=>idOK(k)&&int(n,-100,100));}
@@ -82,13 +83,15 @@ function cursorOK(afterId){check(afterId===undefined||idOK(afterId),'INVALID_CUR
 export function createNPCRegistry(deps={},saved=null){
   check(obj(deps),'INVALID_DEPENDENCIES');
   const records=new Map(), operations=new Map(), external=new Map(), index=new Map(), views=new Map();
-  let next=1;
-  const call=(k,...args)=>{check(typeof deps[k]==='function','MISSING_DEPENDENCY');return deps[k](...args);};
+  let next=1, callbackDepth=0;
+  const notInCallback=()=>check(callbackDepth===0,'REENTRANT_OPERATION');
+  const invoke=(fn,...args)=>{callbackDepth++;try{return fn.apply(deps,args);}finally{callbackDepth--;}};
+  const call=(k,...args)=>{check(typeof deps[k]==='function','MISSING_DEPENDENCY');return invoke(deps[k],...args);};
   const viewOf=(r,e)=>{
     if(r?.external&&!e)return null;
     if(r&&!r.external&&e)fail('OWNERSHIP_CONFLICT');
     if(!r&&!e)return null;
-    const context=e??(typeof deps.getContext==='function'?(deps.getContext(r.id)??{}):{locationId:r.initialLocationId});
+    const context=e??(typeof deps.getContext==='function'?(call('getContext',r.id)??{}):{locationId:r.initialLocationId});
     if(!e)keys(context,['locationId','age','birthDay','reputation']);
     const {locationId,age,birthDay,reputation}=context;
     check(locationId===undefined||idOK(locationId),'INVALID_LOCATION');
@@ -98,9 +101,10 @@ export function createNPCRegistry(deps={},saved=null){
   const indexView=(v,add)=>{if(!v)return;for(const k of searchKeys)for(const raw of new Set(values(v,k).map(x=>indexValue(k,x)))){const key=k+'\u0000'+raw;let ids=index.get(key);if(add){if(!ids)index.set(key,ids=new Set());ids.add(v.id);}else if(ids){ids.delete(v.id);if(!ids.size)index.delete(key);}}};
   const install=(r)=>{const v=viewOf(r,external.get(r.id));indexView(views.get(r.id),false);records.set(r.id,r);if(v){views.set(r.id,v);indexView(v,true);}else views.delete(r.id);};
   function refresh(){
-    const list=typeof deps.listExisting==='function'?deps.listExisting():[];
+    notInCallback();
+    const list=typeof deps.listExisting==='function'?call('listExisting'):[];
     check(Array.isArray(list),'INVALID_EXTERNAL');const staged=new Map();
-    for(const e of list){keys(e,['id','profile','locationId','age','birthDay','reputation']);check(idOK(e.id)&&!staged.has(e.id),'EXTERNAL_ID_CONFLICT');if(own(e,'locationId'))check(idOK(e.locationId));check(!records.has(e.id)||records.get(e.id).external,'OWNERSHIP_CONFLICT');if(own(e,'age'))check(int(e.age));if(own(e,'birthDay'))check(int(e.birthDay,1));if(own(e,'reputation'))check(reputationOK(e.reputation));staged.set(e.id,{...e,profile:profile(e.profile)});}
+    for(const e of list){keys(e,['id','profile','locationId','age','birthDay','reputation']);check(idOK(e.id)&&!staged.has(e.id),'EXTERNAL_ID_CONFLICT');if(own(e,'locationId'))check(idOK(e.locationId));check(!records.has(e.id)||records.get(e.id).external,'OWNERSHIP_CONFLICT');if(own(e,'age'))check(int(e.age));if(own(e,'birthDay'))check(int(e.birthDay,1));if(own(e,'reputation'))check(reputationOK(e.reputation));staged.set(e.id,{...e,profile:profile(e.profile),...(own(e,'reputation')?{reputation:clone(e.reputation)}:{})});}
     for(const r of records.values())if(r.external){const e=staged.get(r.id);check(e,'EXTERNAL_UNAVAILABLE');check(Object.keys(r.profile).every(k=>!own(e.profile,k)),'OWNERSHIP_CONFLICT');}
     const stagedViews=new Map();
     for(const [k,e] of staged)stagedViews.set(k,viewOf(records.get(k),e));
@@ -116,7 +120,7 @@ export function createNPCRegistry(deps={},saved=null){
   function searchAdmin(q,{limit=20,afterId}={}){cursorOK(afterId);return candidates(q).filter(id=>pageAfter(id,afterId)).slice(0,limitOK(limit)).map(get);}
   function visible(id,context){
     const v=views.get(id);if(!v||typeof deps.canRead!=='function')return null;
-    const allow=(field,value)=>deps.canRead({id,field,value:clone(value),context})===true;
+    const allow=(field,value)=>call('canRead',{id,field,value:clone(value),context})===true;
     if(!allow('id',id))return null;
     const result={id,profile:{}};
     for(const k of ['significance','locationId','age','birthDay','reputation'])if(own(v,k)&&allow(k,v[k]))result[k]=clone(v[k]);
@@ -141,6 +145,7 @@ export function createNPCRegistry(deps={},saved=null){
   function commit(kind,p,r){install(r);const result={id:r.id,revision:r.revision};operations.set(p.operationId,{kind,input:clone(p),result});return clone(result);}
   function approve(kind,p){check(call('validate',{kind,input:clone(p)})===true,'WORLD_REJECTED');}
   function register(input){
+    notInCallback();
     const p=proposal(input), old=replay('register',p);if(old)return old;
     const {profile,locationId}=p;const hits=duplicateCandidates({profile,...(locationId===undefined?{}:{locationId})});
     check(hits.length<=10000,'TOO_MANY_CANDIDATES');
@@ -152,12 +157,14 @@ export function createNPCRegistry(deps={},saved=null){
     const result=commit('register',p,r);next=n;return result;
   }
   function attach(input){
+    notInCallback();
     keys(input,['operationId','id','reason']);check(idOK(input.operationId)&&idOK(input.id));const p={operationId:input.operationId,id:input.id,reason:reason(input.reason)};
     const old=replay('attach',p);if(old)return old;
     check(external.has(p.id),'UNKNOWN_EXTERNAL');approve('attach',p);
     const r=records.get(p.id)??{id:p.id,external:true,revision:0,significance:1,profile:{}};return commit('attach',p,r);
   }
   function update(input){
+    notInCallback();
     const p=updateProposal(input),old=replay('update',p);if(old)return old;
     const r=records.get(p.id);check(r,'UNKNOWN_NPC');
     if(r.external)check(Object.keys(p.patch).every(k=>!own(external.get(r.id)?.profile??{},k)),'EXTERNAL_FIELD');
@@ -179,14 +186,14 @@ export function createNPCRegistry(deps={},saved=null){
     for(const r of rebuilt.values())install(r);for(const [k,v] of receipts)operations.set(k,v);next=data.next;
   }
   refresh();if(saved!==null)restore(saved);
-  function validate(){createNPCRegistry(deps,serialize());return true;}
+  function validate(){notInCallback();invoke(()=>createNPCRegistry(deps,serialize()));return true;}
   return Object.freeze({register,attach,update,get,has:id=>views.has(id),search,searchAdmin,findDuplicates,getVisible:visible,refresh,serialize,validate});
 }
 
 // Baseline adapter: read existing authoritative structures without mutating them.
 export function baselineNPCSnapshot(state){
   const result=new Map();const add=(n,family={})=>{if(!n||!idOK(n.id))return;const p={},prior=result.get(n.id);
-    const set=(k,v)=>{if(textOK(v,k==='biography'?2400:400))p[k]=['name','surname'].includes(k)?v.replace(/\s+/gu,' ').trim():v;};
+    const set=(k,v)=>{if(textOK(v,k==='biography'?2400:PROFILE_TEXT_MAX))p[k]=['name','surname'].includes(k)?v.replace(/\s+/gu,' ').trim():v;};
     for(const k of ['name','origin','biography','personality','motivation','occupation','status','appearance','race'])set(k,n[k]??family[k]);
     if(family.surname!=='Без фамилии')set('surname',family.surname);
     if(!p.occupation&&!prior?.profile.occupation)set('occupation',n.role);if(idOK(n.faction))p.factionId=n.faction;
