@@ -1,0 +1,13 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {buildScopedRequest,validateScopedProposal,runScopedTurn} from '../dist/game/ai-narrative-context.js';
+const c={turnId:'one',revision:1,heroId:'hero',action:'Ask about the war',scene:{place:'hall'},laws:['No magic'],facts:['Peace was signed'],people:[{id:'a',name:'General',alive:true,location:'hall',personality:'Cautious',biography:'General public history'},{id:'b',name:'Merchant',alive:true,location:'hall',personality:'Cheerful',biography:'OTHER PROFILE'}]};
+const view={audience:'a',visibleAction:'Hero asks about the war',records:[{audience:'a',kind:'belief',text:'Fears captivity'},{audience:'b',kind:'fact',text:'OTHER SECRET'},{audience:'a',kind:'memory',text:'Hero respected boundaries'}]};
+const p={version:1,turnId:'one',revision:1,clarification:null,operations:[{id:'1',actor:'a',type:'dialogue',dependsOn:[],data:{text:'I will judge you by your actions.'}}]};
+test('speaker context contains only authorized records and own full profile',()=>{let r=buildScopedRequest(c,view);let s=JSON.stringify(r);assert(s.includes('Fears captivity'));assert(s.includes('Hero respected boundaries'));assert(!s.includes('OTHER SECRET'));assert(!s.includes('OTHER PROFILE'));assert(s.includes('Cautious'));assert(s.includes('belief'));});
+test('speaker does not receive unobserved action',()=>{let r=buildScopedRequest({...c,action:'PRIVATE ACTION'},view);assert(!JSON.stringify(r).includes('PRIVATE ACTION'));assert(JSON.stringify(r).includes(view.visibleAction));});
+test('speaker without visible action fails closed',()=>assert.throws(()=>buildScopedRequest(c,{...view,visibleAction:''})));
+test('speaker response cannot contain another actor dialogue',()=>assert.throws(()=>validateScopedProposal({...p,operations:[{...p.operations[0],actor:'b'}]},c,view)));
+test('speaker response cannot mutate world',()=>assert.throws(()=>validateScopedProposal({...p,operations:[{...p.operations[0],type:'event'}]},c,view)));
+test('valid speaker response',()=>assert.deepEqual(validateScopedProposal(p,c,view),p));
+test('scoped workflow uses authorized external data and engine receipt',async()=>{let called=0;let r=await runScopedTurn(c,{view,lookup:async()=>null,provider:async req=>{called++;assert(!JSON.stringify(req).includes('OTHER SECRET'));return p},commit:async()=>({status:'committed',turnId:'one',revision:2,events:[{text:'Confirmed dialogue'}]})});assert.equal(called,1);assert.equal(r.status,'committed');assert.equal(r.events[0].text,'Confirmed dialogue');});
