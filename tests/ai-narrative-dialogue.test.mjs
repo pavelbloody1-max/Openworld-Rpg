@@ -11,3 +11,4 @@ test('speaker response cannot contain another actor dialogue',()=>assert.throws(
 test('speaker response cannot mutate world',()=>assert.throws(()=>validateScopedProposal({...p,operations:[{...p.operations[0],type:'event'}]},c,view)));
 test('valid speaker response',()=>assert.deepEqual(validateScopedProposal(p,c,view),p));
 test('scoped workflow uses authorized external data and engine receipt',async()=>{let called=0;let r=await runScopedTurn(c,{view,lookup:async()=>null,provider:async req=>{called++;assert(!JSON.stringify(req).includes('OTHER SECRET'));return p},commit:async()=>({status:'committed',turnId:'one',revision:2,events:[{text:'Confirmed dialogue'}]})});assert.equal(called,1);assert.equal(r.status,'committed');assert.equal(r.events[0].text,'Confirmed dialogue');});
+test('private speaker cannot bypass semantic check via clarification',()=>assert.throws(()=>validateScopedProposal({...p,operations:[],clarification:'Private information'},c,view)));
