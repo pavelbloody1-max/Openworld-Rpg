@@ -3,8 +3,8 @@
 - Branch: `feature/061-npc-registry`
 - Agreed baseline: `c0f1f8e7b0c9b057b6e84b0e8581d712e7194195`
 - Application baseline: 0.6.0 (unchanged)
-- Last verified remote HEAD before implementation checkpoint: `c0f1f8e7b0c9b057b6e84b0e8581d712e7194195`
-- Status: TESTING — final remote verification pending at the moment this checkpoint is prepared.
+- Last verified implementation checkpoint HEAD: `ce1807a05a1d3c7f94cb2423efd74a02bb01a830` (the subsequent status-only commit is identified by the branch HEAD; a commit cannot include its own hash).
+- Status: READY FOR INTEGRATION — isolated component only; cross-direction integration and original full engine/Android regression remain pending.
 
 ## Audit
 
@@ -49,4 +49,8 @@ Memory measurements are increments, not total process RSS or peak memory. Worklo
 
 ## Main coordination
 
-See `NPC_REGISTRY_CONTRACT.md`, section 6 for integration requests (world transaction/ownership, Memory/visibility, Persistence/archive, Android/QA/CI). No other direction's code is touched. Readiness is component-only and must be confirmed by remote byte verification, branch isolation and final checkpoint.
+See `NPC_REGISTRY_CONTRACT.md`, section 6 for integration requests (world transaction/ownership, Memory/visibility, Persistence/archive, Android/QA/CI). No other direction's code is touched. Readiness is component-only; integration requests remain proposed, not executed.
+
+## Remote verification
+
+Implementation checkpoint `ce1807a05a1d3c7f94cb2423efd74a02bb01a830`: all 5/5 stored files re-read from GitHub using the commit SHA, exact base64 byte content and Git blob SHA matched the tested local files. Compare to baseline: 1 commit ahead, 0 behind, exactly 5 added files, zero changed/deleted baseline files. No push-triggered workflow runs returned for this checkpoint. The final status-only commit must be verified by a second read and baseline comparison; its SHA is reported in the handoff, not self-referentially embedded in this document. The original implementation, test code and contract are unchanged by this status update.
