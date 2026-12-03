@@ -1,42 +1,20 @@
-diff --git a/dist/game/lifecycle.js b/dist/game/lifecycle.js
---- a/dist/game/lifecycle.js
-+++ b/dist/game/lifecycle.js
-@@ -42,12 +42,13 @@
-   npc.goals=[npc.motivation];
- }
- 
--function birth(state,day,emit) {
-+function birth(state,day,emit,canBirth) {
-   const npcId='resident-'+day;
-   const living=state.npcs.filter(npc=>npc.alive);
-   const founder=state.succession?.anchorId;
-   const reserved=founder&&!byId(state.npcs,founder)?1:0;
--  if(living.length>=livingLimit||state.npcs.length+reserved>=npcRecordLimit||byId(state.npcs,npcId))return;
-+  if(living.length>=livingLimit||byId(state.npcs,npcId)||
-+    (typeof canBirth==='function'?canBirth(state,npcId,reserved)!==true:state.npcs.length+reserved>=npcRecordLimit))return;
-   const communities=state.locations.filter(place=>{
-     if(place.supply<4||place.tension>4||!hasShelter(state,place))return false;
-     const here=living.filter(npc=>npc.location===place.id);
-@@ -107,7 +108,7 @@
-   if(death)recordDeath(state,person.id,day,'old-age',emit);
- }
- 
--export function advanceLifecycle(state,day,emit) {
-+export function advanceLifecycle(state,day,emit,{canBirth}={}) {
-   const annual=day%daysInYear===0;
-   const shadow=state.succession?byId(state.npcs,state.hero.id):null;
-   if(state.succession){
-@@ -122,5 +123,5 @@
-       advanceAge(state,npc,day,annual,emit);
-     }
-   }
--  if(day%birthInterval===0)birth(state,day,emit);
-+  if(day%birthInterval===0)birth(state,day,emit,canBirth);
- }
 diff --git a/dist/game/events.js b/dist/game/events.js
 --- a/dist/game/events.js
 +++ b/dist/game/events.js
-@@ -23,7 +23,7 @@
+@@ -6,9 +6,10 @@
+ import { dayOf } from './time.js';
+ 
+ export function eventSink(state, events, time) {
+-  return (type,text,location=null,actors=[],scope) => events.push({
++  return (type,text,location=null,actors=[],scope,details) => events.push({
+     id:'event-'+state.revision+'-'+events.length,type,text,location,actors,time:time??state.time,
+-    ...(scope?{scope}:{})
++    ...(scope?{scope}:{}),
++    ...(type==='death'&&details?.cause!==undefined?{cause:details.cause}:{})
+   });
+ }
+ 
+@@ -23,7 +24,7 @@
    }
  }
  
@@ -45,7 +23,7 @@ diff --git a/dist/game/events.js b/dist/game/events.js
    for(let day=dayOf(from)+1;day<=dayOf(state.time);day++){
      const time=(day-1)*1440;
      const emit=eventSink(state,events,time);
-@@ -47,7 +47,7 @@
+@@ -47,7 +48,7 @@
        emit('politics','Торговцы и Совет договорились об общем хранилище.',place.id);
      }
      moveNPC(state,day,emit);
@@ -54,10 +32,386 @@ diff --git a/dist/game/events.js b/dist/game/events.js
      advanceFamilies(state,day,emit);
    }
    finishConstruction(state,state.time,eventSink(state,events));
+diff --git a/dist/game/lifecycle.js b/dist/game/lifecycle.js
+--- a/dist/game/lifecycle.js
++++ b/dist/game/lifecycle.js
+@@ -7,6 +7,7 @@
+ import { daysInYear } from './time.js';
+ import { byId, hash, random } from './util.js';
+ import { hasShelter } from './world.js';
++import { diagnoseBirth } from './world-simulation-demography.js';
+ 
+ export const npcRecordLimit=100;
+ export const lifecycleEvents=['birth','growth','coming-of-age'];
+@@ -35,6 +36,9 @@
+     const name=firstNames[index%firstNames.length]+' '+surnames[Math.floor(index/firstNames.length)];
+     if(!used.has(name))return name;
+   }
++  // Names are display labels, not permanent identities. Reuse a deterministic pair after exhaustion.
++  const index=offset%count;
++  return firstNames[index%firstNames.length]+' '+surnames[Math.floor(index/firstNames.length)];
+ }
+ 
+ function updateAmbition(npc) {
+@@ -42,18 +46,12 @@
+   npc.goals=[npc.motivation];
+ }
+ 
+-function birth(state,day,emit) {
+-  const npcId='resident-'+day;
+-  const living=state.npcs.filter(npc=>npc.alive);
+-  const founder=state.succession?.anchorId;
+-  const reserved=founder&&!byId(state.npcs,founder)?1:0;
+-  if(living.length>=livingLimit||state.npcs.length+reserved>=npcRecordLimit||byId(state.npcs,npcId))return;
+-  const communities=state.locations.filter(place=>{
+-    if(place.supply<4||place.tension>4||!hasShelter(state,place))return false;
+-    const here=living.filter(npc=>npc.location===place.id);
+-    return here.length<settlementLimit&&here.some(isAdult)&&!state.npcs.some(npc=>
+-      npc.birth?.location===place.id&&day-npc.birth.day<daysInYear);
+-  });
++function birth(state,day,emit,options) {
++  const diagnostic=diagnoseBirth(state,day,{policy:options.worldSimulation,hasShelter,isAdult,daysInYear,
++    interval:birthInterval,livingLimit,settlementLimit,recordLimit:npcRecordLimit});
++  const {npcId,eligibleLocations:communities}=diagnostic;
++  if(typeof options.onBirthDiagnostic==='function')options.onBirthDiagnostic(structuredClone({day,...diagnostic,
++    eligibleLocations:communities.map(place=>place.id)}));
+   if(!communities.length)return;
+   const place=communities[hash(state.seed+':birth:'+day)%communities.length];
+   const name=inhabitantName(state,day);
+@@ -81,7 +79,7 @@
+   person.alive=false;
+   person.hp=0;
+   if(npc&&npc!==person)Object.assign(npc,{alive:false,hp:0,age:person.age,location:person.location});
+-  emit('death',text??person.name+(cause==='old-age'?' умирает от старости.':' погибает.'),person.location,[id]);
++  emit('death',text??person.name+(cause==='old-age'?' умирает от старости.':' погибает.'),person.location,[id],undefined,{cause});
+   onFamilyDeath(state,id,day,emit);
+   if(state.succession&&id!==state.hero.id){
+     settleResidentEstate(state,id,emit);
+@@ -107,7 +105,7 @@
+   if(death)recordDeath(state,person.id,day,'old-age',emit);
+ }
+ 
+-export function advanceLifecycle(state,day,emit) {
++export function advanceLifecycle(state,day,emit,options={}) {
+   const annual=day%daysInYear===0;
+   const shadow=state.succession?byId(state.npcs,state.hero.id):null;
+   if(state.succession){
+@@ -122,5 +120,5 @@
+       advanceAge(state,npc,day,annual,emit);
+     }
+   }
+-  if(day%birthInterval===0)birth(state,day,emit);
++  if(day%birthInterval===0)birth(state,day,emit,options);
+ }
+diff --git a/dist/game/rules.js b/dist/game/rules.js
+--- a/dist/game/rules.js
++++ b/dist/game/rules.js
+@@ -150,7 +150,7 @@
+ const social=['approach','talk','trade','attack','gift','promise','fulfill'];
+ const adultActions=['trade','attack','promise','fulfill'];
+ 
+-export function resolveIntent(state,intent,events) {
++export function resolveIntent(state,intent,events,options={}) {
+   const {type,item,text}=intent;
+   const hero=state.hero, place=here(state);
+   const emit=eventSink(state,events);
+@@ -164,7 +164,7 @@
+     syncAvatar(state);
+     if(state.succession&&!hero.alive)recordDeath(state,hero.id,dayOf(state.time),living?'survival':'combat',emit);
+     advanceHealth(state,{minutes,sheltered,resting:type==='rest'},emit);
+-    simulateWorld(state,from,events);
++    simulateWorld(state,from,events,options);
+   };
+   if(!hero.alive)return refuse('Герой погиб. Продолжите кампанию за другого персонажа.');
+   if(type==='impossible')return refuse('Это действие невозможно по установленным правилам мира.');
+@@ -326,7 +326,7 @@
+       if(outcome.death){
+         if(state.succession)recordDeath(state,npc.id,dayOf(state.time),'combat',emit,outcome.text);
+         else{
+-          emit('death',outcome.text,place.id,[npc.id]);
++          emit('death',outcome.text,place.id,[npc.id],undefined,{cause:'combat'});
+           onFamilyDeath(state,npc.id,dayOf(state.time),emit);
+         }
+       }
+diff --git a/dist/game/save.js b/dist/game/save.js
+--- a/dist/game/save.js
++++ b/dist/game/save.js
+@@ -13,8 +13,8 @@
+   return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+ }
+ 
+-async function encode(state,history,maxBytes) {
+-  validateState(state);
++async function encode(state,history,maxBytes,worldSimulation) {
++  validateState(state,worldSimulation);
+   validateHistory(state,history);
+   const json=JSON.stringify({state,history});
+   if(json.length>maxBytes)throw Error('Размер сохранения превышает '+(maxBytes/1024/1024)+' МБ.');
+@@ -25,36 +25,36 @@
+   return prefix.replace('0'.repeat(64),hash)+json+'}';
+ }
+ 
+-export const encodeSave=(state,history)=>encode(state,history,MAX_SAVE_BYTES);
++export const encodeSave=(state,history,{worldSimulation}={})=>encode(state,history,MAX_SAVE_BYTES,worldSimulation);
+ 
+-export async function encodeSaveFile(state,history,{compressed=false}={}) {
+-  if(!compressed)return new Blob([await encodeSave(state,history)],{type:'application/json'});
++export async function encodeSaveFile(state,history,{compressed=false,worldSimulation}={}) {
++  if(!compressed)return new Blob([await encodeSave(state,history,{worldSimulation})],{type:'application/json'});
+   if(typeof CompressionStream!=='function')throw Error('Для сжатого архива обновите браузер или Android System WebView.');
+-  return gzipSave(await encode(state,history,MAX_EXPANDED_SAVE_BYTES),MAX_SAVE_BYTES);
++  return gzipSave(await encode(state,history,MAX_EXPANDED_SAVE_BYTES,worldSimulation),MAX_SAVE_BYTES);
+ }
+ 
+ const migrations=new Map([[1,payload=>payload],[2,payload=>payload],[3,payload=>payload],[4,payload=>payload],
+   [5,payload=>payload],[VERSION,payload=>payload]]);
+ 
+-async function decode(raw,maxBytes,alreadyBounded=false) {
++async function decode(raw,maxBytes,alreadyBounded=false,policyFor) {
+   if(typeof raw!=='string'||raw.length>maxBytes||(!alreadyBounded&&encoder.encode(raw).byteLength>maxBytes))throw Error('Файл слишком большой.');
+   let wrapper;
+   try {wrapper=JSON.parse(raw);} catch {throw Error('Файл сохранения не читается.');}
+   if(wrapper?.format!==MAGIC||!migrations.has(wrapper.version)||!wrapper.payload)throw Error('Формат сохранения не поддерживается.');
+   if(await digest(JSON.stringify(wrapper.payload))!==wrapper.sha256)throw Error('Проверка целостности архива не пройдена.');
+   const {state,history}=migrations.get(wrapper.version)(wrapper.payload);
+-  validateState(state);
++  validateState(state,policyFor?.(state,history));
+   validateHistory(state,history);
+   return {state,history};
+ }
+ 
+-export const decodeSave=raw=>decode(raw,MAX_SAVE_BYTES);
++export const decodeSave=(raw,{policyFor}={})=>decode(raw,MAX_SAVE_BYTES,false,policyFor);
+ 
+-export async function decodeSaveFile(file) {
++export async function decodeSaveFile(file,{policyFor}={}) {
+   if(!(file instanceof Blob)||file.size>MAX_SAVE_BYTES)throw Error('Файл слишком большой или недоступен.');
+-  if(!await isGzipSave(file))return decode(await file.text(),MAX_SAVE_BYTES,true);
++  if(!await isGzipSave(file))return decode(await file.text(),MAX_SAVE_BYTES,true,policyFor);
+   if(typeof DecompressionStream!=='function')throw Error('Для сжатого архива обновите браузер или Android System WebView.');
+-  return decode(await gunzipSave(file,MAX_EXPANDED_SAVE_BYTES),MAX_EXPANDED_SAVE_BYTES,true);
++  return decode(await gunzipSave(file,MAX_EXPANDED_SAVE_BYTES),MAX_EXPANDED_SAVE_BYTES,true,policyFor);
+ }
+ 
+ function request(r) {
+@@ -76,7 +76,8 @@
+   return IDBKeyRange.bound([id,0],[id,revision]);
+ }
+ 
+-export async function openLibrary(name='infinite-worlds-v1') {
++// policyFor is a trusted host dependency, never a property of the imported JSON.
++export async function openLibrary(name='infinite-worlds-v1',{policyFor}={}) {
+   const open=indexedDB.open(name,DATABASE_VERSION);
+   open.onupgradeneeded=event=>{
+     if(event.oldVersion!==0)return;
+@@ -106,21 +107,22 @@
+     list: () => transaction(['campaigns'],'readonly',async({campaigns})=>(await request(campaigns.getAll()))
+       .sort((a,b)=>b.updated-a.updated).map(record=>{
+         const state=[record.current,record.previous,record.preSwitch,record.manual].find(candidate=>{
+-          try{return validateState(candidate);}catch{return false;}
++          try{return validateState(candidate,policyFor?.(candidate));}catch{return false;}
+         });
+         return state?{id:record.id,name:state.world.name,genre:state.world.genre,
+           hero:state.hero.name,revision:state.revision,updated:record.updated,manual:record.manual?.revision??null,
+           preSwitch:record.preSwitch?.revision??null}:null;
+       }).filter(Boolean)),
+     append: (state,entry,expected,{checkpoint=false}={}) => {
+-      validateState(state);
++      validateState(state,policyFor?.(state));
+       validateEntry(entry);
+       if(state.id!==entry.campaignId||entry.revision!==state.revision||entry.time!==state.time||(entry.actorId??'hero')!==state.hero.id
+         ||state.revision!==(expected===null?0:expected+1))throw Error('Запись расходится со снимком.');
+       return transaction(['campaigns','journal'],'readwrite',async({campaigns,journal})=>{
+         const existing=await request(campaigns.get(state.id));
+         if((existing?.current?.revision??null)!==expected)throw Error('Кампания изменилась в другой вкладке. Загрузите её снова.');
+-        if(existing)validateTransition(existing.current,state);
++        if(existing){validateState(existing.current,policyFor?.(existing.current));
++          validateTransition(existing.current,state,policyFor?.(state));}
+         const switched=existing&&existing.current.hero.id!==state.hero.id;
+         if(checkpoint&&!switched)throw Error('Контрольная точка требует смены героя.');
+         if(switched&&!entry.events.some(event=>event.type==='succession'&&event.actors.length===2&&
+@@ -145,7 +147,7 @@
+       const history=await request(journal.getAll(range(id)));
+       for(const state of candidates.filter(Boolean)){
+         const relevant=history.slice(0,state.revision+1);
+-        try{validateState(state);validateHistory(state,relevant);}catch{continue;}
++        try{validateState(state,policyFor?.(state,relevant));validateHistory(state,relevant);}catch{continue;}
+         if(manual)return {state,history:relevant,recovered:false};
+         const recovered=state!==record.current||history.length!==relevant.length;
+         if(recovered){
+@@ -158,8 +160,12 @@
+       throw Error('Ни один доступный снимок кампании не прошёл проверку.');
+     }),
+     importCopy: (package_) => {
+-      validateState(package_.state);
++      const policy=policyFor?.(package_.state,package_.history);
++      validateState(package_.state,policy);
+       validateHistory(package_.state,package_.history);
++      // A new campaign ID needs the coordinator to rebind historical proofs and cases atomically.
++      if(policy){const counts=policy.populationCounts(package_.state);
++        if(counts.archived||counts.pending)throw Error('Архив NPC требует согласованного переноса подтверждений в новую кампанию.');}
+       const id=crypto.randomUUID();
+       const state={...package_.state,id};
+       const history=package_.history.map(x=>({...x,campaignId:id}));
+diff --git a/dist/game/session.js b/dist/game/session.js
+--- a/dist/game/session.js
++++ b/dist/game/session.js
+@@ -81,8 +81,8 @@
+   return {state,entry};
+ }
+ 
+-export async function playTurn(before, input, {history=[],ai=null}={}) {
+-  validateState(before);
++export async function playTurn(before, input, {history=[],ai=null,worldSimulation,onBirthDiagnostic}={}) {
++  validateState(before,worldSimulation);
+   const action=cleanText(input,1500);
+   if(!action)throw Error('Опишите действие.');
+   if(before.succession?.closed)throw Error('Сначала возобновите историю кампании.');
+@@ -110,10 +110,10 @@
+   const events=[],results=[];
+   for(const intent of intents){
+     if(!state.hero.alive)break;
+-    results.push(resolveIntent(state,intent,events));
++    results.push(resolveIntent(state,intent,events,{worldSimulation,onBirthDiagnostic}));
+     syncAvatar(state);
+   }
+-  validateTransition(before,state);
++  validateTransition(before,state,worldSimulation);
+   let options=suggest(state), flavor='';
+   if(ai && !fallback && !results.every(x=>x.type==='impossible')){
+     try{
+diff --git a/dist/game/succession.js b/dist/game/succession.js
+--- a/dist/game/succession.js
++++ b/dist/game/succession.js
+@@ -13,8 +13,8 @@
+ import { validateEntry, validateState, validateTransition } from './validation.js';
+ import { here } from './world.js';
+ 
+-export function succeedHero(before, profile) {
+-  validateState(before);
++export function succeedHero(before, profile, worldSimulation) {
++  validateState(before,worldSimulation);
+   if(before.succession)throw Error('Выберите существующего жителя в меню смены героя.');
+   if(before.hero.alive)throw Error('Текущий герой ещё жив.');
+   const name=cleanText(profile?.name,60);
+@@ -53,7 +53,7 @@
+     action:'', title:'Новый герой', story, flavor:'', notice:'', engine:'rules', results:[],
+     events, suggestions:suggest(state)
+   };
+-  validateTransition(before,state);
++  validateTransition(before,state,worldSimulation);
+   validateEntry(entry);
+   return {state,entry};
+ }
+@@ -90,8 +90,8 @@
+   return {from,to:candidate,reason,estate:estatePreview(state,{recipientId:targetId,reason,declined})};
+ }
+ 
+-function campaignOperation(before, title, apply) {
+-  validateState(before);
++function campaignOperation(before, title, apply, worldSimulation) {
++  validateState(before,worldSimulation);
+   const state=structuredClone(before);
+   state.revision++;
+   state.succession??=initialSuccession(state);
+@@ -99,12 +99,12 @@
+   const story=apply(state,eventSink(state,events));
+   const entry={campaignId:state.id,revision:state.revision,time:state.time,actorId:state.hero.id,
+     action:'',title,story,flavor:'',notice:'',engine:'rules',results:[],events,suggestions:state.succession.closed?[]:suggest(state)};
+-  validateTransition(before,state);
++  validateTransition(before,state,worldSimulation);
+   validateEntry(entry);
+   return {state,entry};
+ }
+ 
+-export function switchHero(before, options={}) {
++export function switchHero(before, options={}, worldSimulation) {
+   if(before.hero.alive&&options.confirmed!==true)throw Error('Подтвердите добровольную смену героя.');
+   return campaignOperation(before,'Смена героя',(state,emit)=>{
+     const {from,to,reason,estate}=previewSuccession(state,options);
+@@ -123,10 +123,10 @@
+     const story=from.name+' завершает свой путь в роли героя. Причина — '+reasons[reason]+'. Кампанию продолжает '+to.name+'.';
+     emit('succession',story,to.location,[from.id,to.id]);
+     return story;
+-  });
++  },worldSimulation);
+ }
+ 
+-export function configureSuccession(before, options={}) {
++export function configureSuccession(before, options={}, worldSimulation) {
+   return campaignOperation(before,'Правила преемства',(state,emit)=>{
+     const settings=state.succession;
+     const {mode=settings.mode,policy=settings.policy,designated=settings.designated,custom=settings.custom,
+@@ -138,26 +138,26 @@
+     const text='Правила преемства кампании обновлены.';
+     emit('succession-policy',text,state.hero.location,[state.hero.id]);
+     return text;
+-  });
++  },worldSimulation);
+ }
+ 
+-export function writeWill(before, input) {
++export function writeWill(before, input, worldSimulation) {
+   return campaignOperation(before,'Завещание',(state,emit)=>{
+     if(!state.hero.alive||state.succession.closed)throw Error('Завещание доступно только действующему живому герою.');
+     setWill(state,input,emit);
+     return 'Воля героя записана в истории завещаний.';
+-  });
++  },worldSimulation);
+ }
+ 
+-export function classifyObligation(before,{id,kind}) {
++export function classifyObligation(before,{id,kind},worldSimulation) {
+   return campaignOperation(before,'Обязательство',state=>{
+     if(!state.hero.alive||state.succession.closed)throw Error('История героя завершена.');
+     setObligationKind(state,id,kind);
+     return 'Порядок передачи обязательства обновлён.';
+-  });
++  },worldSimulation);
+ }
+ 
+-export function takeWard(before,{childId,adopt=false}) {
++export function takeWard(before,{childId,adopt=false},worldSimulation) {
+   return campaignOperation(before,adopt?'Усыновление':'Опека',(state,emit)=>{
+     if(!isAdult(state.hero)||!state.hero.alive||state.succession.closed)throw Error('Опека доступна действующему взрослому герою.');
+     const child=byId(state.npcs,childId);
+@@ -168,18 +168,18 @@
+     const caregiver=adopt?adoptChild:assignGuardian;
+     if(!caregiver(state,state.hero.id,childId,dayOf(state.time),emit))throw Error('Условия поселения или родства не допускают этот переход.');
+     return 'Забота о ребёнке добавлена в семейную историю.';
+-  });
++  },worldSimulation);
+ }
+ 
+-function setStoryClosed(before, closed) {
++function setStoryClosed(before, closed, worldSimulation) {
+   if(Boolean(before.succession?.closed)===closed)throw Error(closed?'История уже завершена.':'История уже открыта.');
+   const text=closed?'История героя завершена. Состояние мира сохранено.':'История кампании снова открыта.';
+   return campaignOperation(before,closed?'Завершение истории':'Возобновление истории',(state,emit)=>{
+     state.succession.closed=closed;
+     emit(closed?'story-closed':'story-resumed',text,state.hero.location,[state.hero.id]);
+     return text;
+-  });
++  },worldSimulation);
+ }
+ 
+-export const closeStory=before=>setStoryClosed(before,true);
+-export const resumeStory=before=>setStoryClosed(before,false);
++export const closeStory=(before,worldSimulation)=>setStoryClosed(before,true,worldSimulation);
++export const resumeStory=(before,worldSimulation)=>setStoryClosed(before,false,worldSimulation);
 diff --git a/dist/game/validation.js b/dist/game/validation.js
 --- a/dist/game/validation.js
 +++ b/dist/game/validation.js
-@@ -25,7 +25,7 @@
+@@ -6,6 +6,8 @@
+ import { isAdult } from './npc.js';
+ import { dayOf } from './time.js';
+ import { byId } from './util.js';
++import { isLegacyArchivePolicy } from './world-simulation-adapter.js';
++import { deathCauses } from './world-simulation-history.js';
+ 
+ const integer = (x, min=0, max=Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(x)&&x>=min&&x<=max;
+ const text = (x, max=2400) => typeof x==='string'&&x.length<=max;
+@@ -25,7 +27,7 @@
  const receipts=x=>list(x,300,y=>record(y)&&integer(y.time)&&text(y.text,1000));
  const reasons=['death','retirement','transfer','choice','story'];
  
@@ -66,7 +420,7 @@ diff --git a/dist/game/validation.js b/dist/game/validation.js
    const {succession,avatars}=state;
    if(succession===undefined){
      requireThat(avatars===undefined&&state.wills===undefined&&state.willHistory===undefined
-@@ -62,7 +62,7 @@
+@@ -62,7 +64,7 @@
    requireThat(avatars===undefined||(record(avatars)&&Object.entries(avatars).every(([who,avatar])=>{
      if(!record(avatar)||!exists(who)||avatar.profile?.id!==who||!emptyPossessions(avatar.profile)||!record(avatar.relations)
        ||!Object.entries(avatar.relations).every(([target,score])=>exists(target)&&integer(score,-100,100))
@@ -75,50 +429,59 @@ diff --git a/dist/game/validation.js b/dist/game/validation.js
      validateHero(avatar.profile,placeExists,state.time);
      return true;
    })),'Некорректный архив личных профилей.');
-@@ -129,7 +129,7 @@
+@@ -129,7 +131,8 @@
      &&(!npc.alive||isAdult(npc)||birthLocationIsConsistent(npc,state));
  }
  
 -export function validateState(state) {
-+export function validateState(state,{populationBudget}={}) {
++export function validateState(state,worldSimulation) {
++  requireThat(worldSimulation===undefined||isLegacyArchivePolicy(worldSimulation),'Недоверенная политика архива NPC.');
    requireThat(record(state)&&state.schema===1&&id(state.id)&&integer(state.revision)&&integer(state.time)&&integer(state.seed,0,0xffffffff)&&integer(state.rng,0,0xffffffff),'Некорректный снимок или версия сохранения.');
    const {world,rules,hero,locations,npcs,factions,quests,obligations,projects}=state;
    requireThat(record(world)&&key(genres,world.genre)&&['name','description','laws','history','opening','tool'].every(k=>text(world[k]))&&world.name&&world.tool&&text(state.weather,160),'Некорректное описание мира.');
-@@ -141,7 +141,9 @@
+@@ -141,7 +144,9 @@
      &&list(x.links,5,k=>k!==x.id&&placeExists(k)&&byId(locations,k).links?.includes?.(x.id))&&distinct(x.links)
      &&integer(x.supply,0,10)&&integer(x.tension,0,10)&&[x.explored,x.shelter,x.landmark].every(x=>typeof x==='boolean')),'Некорректные связи на карте.');
    const anchor=state.succession?.anchorId;
 -  requireThat(entities(npcs,npcRecordLimit+Number(typeof anchor==='string'&&npcs?.some?.(npc=>npc?.id===anchor))),
 +  const recordBudget=npcRecordLimit+Number(typeof anchor==='string'&&npcs?.some?.(npc=>npc?.id===anchor));
-+  requireThat(typeof populationBudget==='function'?
-+    entities(npcs,Number.MAX_SAFE_INTEGER)&&populationBudget(state,recordBudget)===true:entities(npcs,recordBudget),
++  requireThat(entities(npcs,worldSimulation&&Array.isArray(npcs)?npcs.length:recordBudget)
++    &&(!worldSimulation||worldSimulation.populationBudget(state,recordBudget)===true),
      'Некорректный список NPC.');
    const lineage=state.lineage??[];
    requireThat(list(lineage,10000,former=>record(former)&&id(former.id)),'Некорректная хроника героев.');
-@@ -185,7 +187,7 @@
+@@ -185,7 +190,7 @@
      &&text(x.detail,220)&&integer(x.time,0,state.time)&&['open','fulfilled'].includes(x.status)),'Некорректный журнал обещаний.');
    requireThat(entities(projects,800)&&projects.every(x=>placeExists(x.location)&&text(x.title,180)&&integer(x.ready)&&['building','ready'].includes(x.status)),'Некорректные проекты.');
    validateFamily(state);
 -  validateGenerations(state,placeExists,actorExists);
-+  validateGenerations(state,placeExists,actorExists,typeof populationBudget==='function'?npcs.length:npcRecordLimit+1);
++  validateGenerations(state,placeExists,actorExists,worldSimulation?npcs.length:npcRecordLimit+1);
    return true;
  }
  
-@@ -216,7 +218,7 @@
+@@ -216,7 +221,7 @@
    }
  }
  
 -export function validateTransition(before, after) {
-+export function validateTransition(before, after, options) {
++export function validateTransition(before, after, worldSimulation) {
    requireThat(before.id===after.id&&before.schema===after.schema&&after.revision===before.revision+1,'Нарушена последовательность сохранения.');
    requireThat(after.time>=before.time,'Игровое время не может идти назад.');
    requireThat(after.seed===before.seed&&JSON.stringify(after.world)===JSON.stringify(before.world)&&JSON.stringify(after.rules)===JSON.stringify(before.rules),'Установленные условия мира изменились.');
-@@ -279,7 +281,7 @@
+@@ -279,7 +284,7 @@
    }
    requireThat((after.family?.unions??[]).slice(before.family?.unions.length??0).every(union=>union.start>=from),
      'Новый брак появился задним числом.');
 -  return validateState(after);
-+  return validateState(after,options);
++  return validateState(after,worldSimulation);
  }
  
  export function validateEntry(entry) {
+@@ -288,6 +293,7 @@
+     &&text(entry.action,1500)&&text(entry.title,240)&&text(entry.story,1600)&&text(entry.flavor,700)&&text(entry.notice,300)
+     &&list(entry.results,6,x=>record(x)&&text(x.type,40)&&text(x.text,2600)&&typeof x.ok==='boolean'&&integer(x.minutes,0,1440))
+     &&list(entry.events,1024,x=>record(x)&&id(x.id)&&text(x.type,40)&&text(x.text,900)&&integer(x.time,0,entry.time)
++      &&(x.cause===undefined||(x.type==='death'&&deathCauses.includes(x.cause)))
+       &&(x.scope===undefined||['local','private'].includes(x.scope))
+       &&(x.witnessed===undefined||typeof x.witnessed==='boolean')
+       &&(x.location===null||id(x.location))&&list(x.actors,10,id))

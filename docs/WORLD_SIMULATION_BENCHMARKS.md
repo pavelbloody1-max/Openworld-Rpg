@@ -6,3 +6,6 @@ Node v22.16.0, combined archive+adapter isolated tests: 37/37, 0 failures, TAP d
 
 ## Stage D isolated Node verification
 56/56 tests passed, zero failures; TAP duration 104.596756 ms, Node 22.16.0. Includes 19 staged-death cases with controlled dependencies. This is not a full campaign, production transaction, or 100/300/500-year benchmark.
+
+## Lifecycle stabilization v2
+116/116 own Node 22.16.0 tests pass (25 archive, 12 demography, 25 lifecycle, 32 history, 13 pending estate, 9 birth diagnostics). Original ZIP and 46 relevant Git blobs verified. Temporary real-engine V8 patch integration: ordinary/generation 120 historical, 3 living -> 4 living; old gate 0 births, patched 1; name cases 143 -> Риан Корн, 144/150 -> Риан Рэй, distinct ID resident-90. JSON legacy round trip and actual hero switch passed; no production coordinator or global save schema is integrated. 32/32 selected existing estate/lifespan/memory-generation tests passed on patched temporary V8 sources. No long-run campaign metrics yet.
