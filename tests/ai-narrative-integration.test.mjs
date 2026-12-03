@@ -1,0 +1,17 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {prepareTurnContext,runValidatedTurn} from '../dist/game/ai-narrative-consistency.js';
+const ctx={turnId:'one',revision:7,heroId:'hero',action:'I enter the tavern',scene:{place:'hall'},laws:['No magic'],facts:['Peace'],people:[]};
+const create={id:'c',actor:'tmp:one',type:'createNPC',dependsOn:[],data:{name:'Mara',location:'hall'}};
+const speak={id:'d',actor:'tmp:one',type:'dialogue',dependsOn:['c'],data:{text:'Welcome.'}};
+const response={version:1,turnId:'one',revision:7,operations:[create,speak],clarification:null};
+const receipt={status:'committed',turnId:'one',revision:8,bindings:{'tmp:one':{id:'npc-1',status:'created'}},events:[{actorId:'npc-1',text:'Welcome.'}]};
+const adapters=()=>({lookup:async()=>null,provider:async()=>response,findCandidate:async()=>({status:'new'}),checkSemantics:async()=>({status:'approved'}),commit:async()=>receipt});
+test('world and registry read adapter yields revision-bound scene',async()=>{const {people,scene,...cmd}=ctx;let r=await prepareTurnContext(cmd,{readWorld:async()=>({revision:7,scene,laws:ctx.laws,facts:ctx.facts}),readPeople:async q=>{assert.equal(q.revision,7);assert.equal(q.place,'hall');return [{id:'npc-1',name:'Mara',alive:true,location:'hall'}]}});assert.equal(r.people[0].id,'npc-1');assert.equal(r.revision,7)});
+test('stale world snapshot rejected before registry query',async()=>{let called=false;await assert.rejects(prepareTurnContext(ctx,{readWorld:async()=>({revision:8}),readPeople:async()=>{called=true}}));assert.equal(called,false)});
+test('ambiguous match rejected before commit',async()=>{let called=false;const r=await runValidatedTurn(ctx,{...adapters(),findCandidate:async()=>({status:'ambiguous'}),commit:async()=>{called=true}});assert.equal(r.status,'rejected');assert.equal(called,false)});
+test('existing identity resolved without registering again',async()=>{const r=await runValidatedTurn(ctx,{...adapters(),findCandidate:async()=>({status:'existing',profile:{id:'npc-1',name:'Mara',alive:true,location:'hall'}}),commit:async envelope=>{assert.equal(envelope.matches['tmp:one'].id,'npc-1');return {...receipt,bindings:{'tmp:one':{id:'npc-1',status:'reused'}}}}});assert.equal(r.status,'committed');assert.equal(r.bindings['tmp:one'].status,'reused')});
+test('dead existing candidate fails before commit',async()=>{let called=false;const r=await runValidatedTurn(ctx,{...adapters(),findCandidate:async()=>({status:'existing',profile:{id:'npc-1',name:'Mara',alive:false,location:'hall'}}),commit:async()=>{called=true}});assert.equal(r.status,'rejected');assert.equal(called,false)});
+test('external law and chronology checks veto proposal',async()=>{let called=false;const r=await runValidatedTurn(ctx,{...adapters(),checkSemantics:async({input,proposal})=>{assert.deepEqual(input.laws,['No magic']);assert.deepEqual(proposal,response);return {status:'rejected',reason:'world law'}},commit:async()=>{called=true}});assert.equal(r.status,'rejected');assert.equal(called,false)});
+test('external checks required for production-facing entry',async()=>{let r=await runValidatedTurn(ctx,{...adapters(),checkSemantics:undefined});assert.equal(r.status,'error');});
+test('advisory registry result mismatch suppresses receipt',async()=>{let r=await runValidatedTurn(ctx,{...adapters(),findCandidate:async()=>({status:'existing',profile:{id:'npc-2',name:'Mara',alive:true,location:'hall'}})});assert.equal(r.status,'unknown');assert.deepEqual(r.events,[])});
