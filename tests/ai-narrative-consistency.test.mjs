@@ -1,0 +1,18 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {validateProposal,runTurn} from '../dist/game/ai-narrative-engine.js';
+const ctx={turnId:'one',revision:7,heroId:'hero',action:'I say hello, then look around.',scene:{place:'hall'},laws:['No magic'],facts:['Peace'],people:[]};
+const base=operations=>({version:1,turnId:'one',revision:7,operations,clarification:null});
+const act={id:'a',actor:'hero',type:'playerAction',dependsOn:[],data:{kind:'speech',start:0,end:11,text:'I say hello'}};
+const create={id:'c',actor:'tmp:one',type:'createNPC',dependsOn:[],data:{name:'Mara',location:'hall'}};
+const speak={id:'s',actor:'tmp:one',type:'dialogue',dependsOn:['c'],data:{text:'Hello.'}};
+test('player speech is an exact span of original input',()=>assert.deepEqual(validateProposal(base([act]),ctx).operations,[act]));
+test('fabricated player speech is rejected',()=>assert.throws(()=>validateProposal(base([{...act,data:{...act.data,text:'I swear loyalty'}}]),ctx)));
+test('overlapping player actions are rejected',()=>assert.throws(()=>validateProposal(base([act,{...act,id:'b'}]),ctx)));
+test('NPC cannot issue player action',()=>assert.throws(()=>validateProposal(base([{...act,actor:'tmp:one'}]),ctx)));
+test('creation without permanent binding cannot publish',async()=>{let r=await runTurn(ctx,{provider:async()=>base([create,speak]),lookup:async()=>null,commit:async()=>({status:'committed',turnId:'one',revision:8,events:[{text:'Mara spoke'}]})});assert.equal(r.status,'unknown');assert.deepEqual(r.events,[])});
+test('creation with confirmed permanent binding publishes only receipt',async()=>{let r=await runTurn(ctx,{provider:async()=>base([create,speak]),lookup:async()=>null,commit:async()=>({status:'committed',turnId:'one',revision:8,bindings:{'tmp:one':{id:'npc-15',status:'created'}},events:[{actorId:'npc-15',text:'Hello.'}]})});assert.equal(r.status,'committed');assert.equal(r.events[0].actorId,'npc-15')});
+test('temporary binding is rejected',async()=>{let r=await runTurn(ctx,{provider:async()=>base([create]),lookup:async()=>null,commit:async()=>({status:'committed',turnId:'one',revision:8,bindings:{'tmp:one':{id:'tmp:one',status:'created'}},events:[]})});assert.equal(r.status,'unknown')});
+test('provider error codes are preserved safely',async()=>{let r=await runTurn(ctx,{provider:async()=>{throw Object.assign(Error('SECRET'),{code:'rate_limit'})},lookup:async()=>null,commit:async()=>{throw Error('must not commit')}});assert.equal(r.code,'rate_limit');assert(!JSON.stringify(r).includes('SECRET'))});
+test('model retries bounded before commit',async()=>{let calls=0;let r=await runTurn(ctx,{provider:async()=>{calls++;throw Object.assign(Error('offline'),{code:'unavailable'})},lookup:async()=>null,commit:async()=>{throw Error('must not commit')}},{maxAttempts:2});assert.equal(calls,2);assert.equal(r.code,'unavailable')});
+test('invalid response is not retried',async()=>{let calls=0;let r=await runTurn(ctx,{provider:async()=>{calls++;return '{'},lookup:async()=>null,commit:async()=>{throw Error('must not commit')}},{maxAttempts:3});assert.equal(calls,1);assert.equal(r.status,'error')});
