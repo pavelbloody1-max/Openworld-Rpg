@@ -23,7 +23,7 @@ async function simulate(n){
       else if(o.type==='event')events.push({text:o.data.text});
     }
     const result={status:'committed',turnId:input.turnId,revision:state.revision+1,events,...(Object.keys(bindings).length?{bindings}:{})};
-    state.revision++;state.people=people;state.relations=relations;state.events.push(...events);state.ledger[input.turnId]={input,result};return result;
+    state.revision++;state.people=people;state.relations=relations;state.events.push(...events);state.ledger[input.turnId]={input,proposal,result};return result;
   };
   for(let i=0;i<n;i++){
     const ctx={turnId:'turn-'+i,revision:state.revision,heroId:'hero',action:'I look around and greet the residents.',scene:{place:'hall'},laws:['No magic'],facts:['Peace was signed'],people:state.people.slice(-40)};
