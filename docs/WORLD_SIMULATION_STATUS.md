@@ -29,3 +29,6 @@ Complete audit, real-engine adapter, authoritative finalized-operation receipt, 
 - Strict archive policy rejects changes to any archived NPC snapshot, including legitimate legacy succession relationship updates; integration needs an agreed immutable/objective record and historical reference model.
 - Last verified preceding commit: 4ede507234d4d15dab4333c76b635f7a62cbb761. Current commit is the commit containing this status file; query branch ref for exact SHA.
 - Status IN DEVELOPMENT. Full 97 regression tests, 100/300/500 campaigns, archival finalization provider, global persistence, and complete generation integration are NOT confirmed.
+
+## Stage D — staged resident death
+Implemented stageResidentDeath and validateDeathReceipts. Final local isolated Node suite: 56 passed, 0 failed (19 lifecycle tests added). Trusted dependency tests only; full production wiring not claimed. Source snapshot and event journal must be published atomically by host. Current hero, legacy campaigns without succession death registry, unallocated assets, and cross-component integration remain deferred. Status: IN DEVELOPMENT.
