@@ -1,44 +1,59 @@
-# 02 — Infinite Worlds | AI Narrative
+# 02 — Infinite Worlds | AI Narrative — Final Stabilization
 
-Status: TESTING — not yet READY FOR INTEGRATION.
-Branch: feature/061-ai-narrative.
-Baseline: c0f1f8e7b0c9b057b6e84b0e8581d712e7194195.
-Last verified code/test HEAD: bdf912e794468c684574d8ea60ad4a98f31ac68b.
-Contract documentation HEAD: 91ab040be10f272c72a3b1fbaf9b25a90338978b. The commit containing this status document will be verified separately (a Git commit cannot contain its own final SHA).
-Existing version 0.6.0 unchanged.
+**READY FOR INTEGRATION — FROZEN** (изолированный компонент). **REAL MODEL VALIDATION PENDING**. Не означает готовность всего приложения или подтверждение производственной межкомпонентной атомарности.
 
-## Implementation
-- dist/game/ai-narrative-engine.js: versioned proposal boundary, bounded context, strict operation validation, grounded user action spans, temporary IDs and permanent receipts, dependency checks, retry and timeout policy, replay and fail-closed output.
-- dist/game/ai-narrative-context.js: separate audience context, scoped knowledge, beliefs and memories, observable action, speaker constraints.
-- dist/game/ai-narrative-scenario.js: proposal request, exact source spans, separation of given facts and suggestions, conflict reporting, timeout/error path.
-- dist/game/ai-narrative-provider.js: Ollama/llama.cpp/cloud adapters, bounded response, HTTPS, no credentials in state.
-- dist/game/ai-narrative-consistency.js: revision-bound context and advisory candidate/semantic checks through injected read adapters, no production registry/storage.
-- tests/ai-narrative-contract.test.mjs, ai-narrative.test.mjs, ai-narrative-dialogue.test.mjs, ai-narrative-consistency.test.mjs, ai-narrative-integration.test.mjs, ai-narrative-scenario.test.mjs, ai-narrative-load.test.mjs.
-- docs/AI_NARRATIVE_CONTRACT.md and this status document.
+- Ветка: feature/061-ai-narrative
+- Общая база: c0f1f8e7b0c9b057b6e84b0e8581d712e7194195
+- Начало стабилизации: 20c0f2e3b6d1d9ded284cbce88165873a94cd3fc
+- Проверенный код и тесты: 40fa4ad7b07a19b89aeceb3abd3188e565c4baa4
+- Контракт 1.1: 90d36cecd1335d7879f7ae51621142e2849f47f1
+- Итоговая контрольная точка: коммит настоящего документа (собственный SHA нельзя включить в его содержимое); подтверждается чтением HEAD и diff после записи.
+- Wire VERSION=1; требования доверенного журнала v2, глобальные сохранения не изменены.
 
-## Fresh verification
-Node 22.16.0, command node --test tests/ai-narrative*.test.mjs. 70/70 passed, 0 failed, 0 cancelled/skipped, exit 0. 67 functional tests + 3 paired load tests. Tests use controlled model outputs and test adapters only, including a political marriage scenario with stable NPC ID, gradual trust and replay after test state restore. No claim of actual model creativity or production integration.
-Discovered and fixed: missing rejection of a temporary actor in a receipt, invalid persisted receipt accepted on replay, private speaker clarification bypass. Regression tests initially failed and then passed.
+## Исправления
 
-## Load tests
-100/1000/10000 turns each twice; 22200 attempted turns across six runs, with additional replay calls. No simulated in-game time advance; no horizon beyond 500 years.
-| Turns | Committed | Injected model errors | Replays | NPCs | Events | Max request B | Max response B |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-|100|94|6|8|1|103|1507|421|
-|1000|941|59|73|4|1027|1842|423|
-|10000|9411|589|725|38|10267|5681|427|
+До изменений 10 из 11 новых регрессионных тестов воспроизвели дефекты. После исправления все 11 прошли. Общий валидатор receipt проверяет первоначальное подтверждение и replay относительно сохранённого input/proposal/matches. Повреждённые или неполные записи не запускают повторную модель или commit. Сверяются временные/постоянные ID, статусы created/reused, дубликаты, герой и кандидат. Неопределённый исход lookup/commit не считается отсутствием операции. Снимки команд, профилей, контекста и зависимостей формируются до асинхронных границ. Конкуренция и потеря подтверждения проверены тестовым CAS-адаптером.
 
-Paired state+ledger SHA-256:
-100: 18920643bf8119e3ed9ffdd17f99dfb90c430776f55b309a23d7c877c9be6b4d
-1000: a4f86aa4b6034c0c140f81c3e3706a8efc88a3bd9d6696a04236de4ecb36c84b
-10000: ad4952b760777e4f3dfe70d613d1ba7358a5b7fdf53cc01f3c3d2f557d40d3c2
-Each pair matched. Fixture serializes/restores state halfway; failed model responses leave revision unchanged; replay does not call provider or reapply operations.
-10000 first/repeat: 8492.18/7867.66 ms total (includes fixture and separately measured functions); context preparation 3472.84/3336.33 ms summed; validation 167.64/138.21 ms summed; request total 35853716 B, successful response total 2123260 B each; sampled process heap peak 81.68/110.63 MiB including fixture ledger, not standalone production memory. No real model latency measurement.
+prepareSceneContext и runMultiSpeakerTurn: 2–8 NPC, отдельные запросы с разрешённым контекстом, авторство, проверка локальных зависимостей, одна внешняя транзакция. Промежуточные реплики не распространяются автоматически. Передача знания требует собственной предыдущей реплики и подтверждения восприятия движком; следующая сцена читает подтверждённый снимок. Приватные уточнения и лишние поля receipt отклоняются. Реальные полномочия, смысловая проверка и атомарность остаются внешними.
 
-## Limitations and remaining work
-- No real LLM endpoint or authorized cloud credentials tested. Semantic understanding, style variation and detection of arbitrary natural-language contradictions are not established by controlled responses. Scenario extraction retains original source and validates spans, but the model must identify semantic conflicts.
-- Real NPC Registry, NPC Memory, World Simulation, Persistence and Android integration deliberately absent. Actual atomic transaction, permission enforcement, law/chronology checks and concurrent durability remain external requirements. No fake production implementation.
-- Multi-speaker scoped calls in one atomic turn require agreed orchestration; current scoped call is for one speaker. Public profiles/facts must be filtered by trusted external adapters before they enter the context. Name collision handling is conservative and requires registry clarification.
-- Existing 97 baseline tests not re-executed: direct git access failed DNS; no full 0.6.0 repository snapshot in mounted files or available ZIP listing. The prior baseline is historical evidence only. Existing workflows and package.json unchanged. No CI results claimed for this branch.
-- Contract proposals must be reviewed by HQ; see AI_NARRATIVE_CONTRACT.md. Run real adapter integration, coverage review against the required 56 scenarios (test count is not proof of full coverage), real model if available, regression suite and QA before READY FOR INTEGRATION.
-- Only own namespace files added, no merge or force push, no app version increment. Writes made sequentially through GitHub connector, each preceded by HEAD check and followed by readback. Final diff verification separately reported.
+NPC Registry 1.0: проверена документация и исходный код на 7814878fd9a002b7343d29348740e8adf2e4151c. Постоянные ID ASCII alphanumeric/hyphen 1–80, без перенумерации. Чистый адаптер toRegistryCandidate/fromRegistryView; неоднозначные поля требуют согласованной policy; одноимённость не считается доказательством тождества. Доверенный поиск и регистрация внешние. Registry не копировался и не изменялся.
+
+Provider: отмена, timeout, HTTP, redirect:error, ограничение байтов, fatal UTF-8, проверка JSON, очистка потока и безопасные коды ошибок. Повторы ограничены, ключи не выводятся. Нет вызовов платных/неавторизованных сервисов.
+
+## Испытания
+
+Node 22.16.0. Команда `node --test tests/ai-narrative*.test.mjs`: **123/123 PASS**, 120 функциональных + 3 парных нагрузочных теста; 0 fail/skipped/cancelled, exit 0. Исходные 70 проверок сохранены (четыре тестовых fixture обновлены под полный журнал); 53 новые. SHA-256 полного локального журнала: 26fbec847187c246692376029c85eab43465d6bf61359dccf17b6cb8ef636a63. Проверялись точные Git blob версии кода и тестов.
+
+| Ходов за прогон | Подтверждено | Ошибок | Replay | NPC | Событий | Совпадение пар |
+|---:|---:|---:|---:|---:|---:|---|
+|100|94|6|8|1|103|PASS|
+|1000|941|59|73|4|1027|PASS|
+|10000|9411|589|725|38|10267|PASS|
+
+Всего 22200 попыток в шести прогонах. Канонический state+ledger SHA-256 для каждой пары:
+- 100: 5ac63805d4c47c6e3f93167d6174b9d17391ecc2aef59d469135d47abbea7e7a
+- 1000: adc2251597bf61f39da0914058f52b23c3ed18b1451e79e5a4df82d338be7829
+- 10000: 93eda2e8f4ac5ab7dfc571454b7f3cb242c41f93ded683a13139af24c09da7f4
+
+10k: 8664.54/8297.66 ms, подготовка контекста 3424.38/3353.41 ms, валидация 155.14/139.91 ms, sampled heap 87.86/147.06 MiB с тестовым fixture. Максимальный запрос/ответ 5681/427 B. Это измерения контролируемого Node-адаптера, не реальной LLM, Android или общего мира. Нагрузочный тест не продвигает игровое время; отдельный сценарий отсутствия 12 лет, горизонт 500 лет не превышен.
+
+Матрица 56 обязательных сценариев: VERIFIED 38, PARTIAL 14, INTEGRATION REQUIRED 3, REAL MODEL REQUIRED 1, NOT TESTED 0. См. AI_NARRATIVE_TEST_COVERAGE.md — покрытие структурных свойств не равно доказательству семантического поведения модели.
+
+Реальная модель: Ollama/llama-server/llama-cli отсутствуют; localhost:11434 и :8081 — connection refused (errno 111); конфигурации разрешённого облачного endpoint не обнаружено. Реальных запросов 0. См. AI_NARRATIVE_REAL_MODEL_TESTS.md (12 сценариев будущей проверки). Не измерялись качество повествования, реальные задержки и доля ответов.
+
+## Файлы
+
+Изменены: dist/game/ai-narrative-{engine,context,consistency,provider}.js; tests/ai-narrative-{contract,consistency,load,scenario}.test.mjs; docs/AI_NARRATIVE_{CONTRACT,STATUS}.md.
+Добавлены: dist/game/ai-narrative-registry.js; tests/ai-narrative-{provider,registry,stabilization,scene}.test.mjs; docs/AI_NARRATIVE_{TEST_COVERAGE,REAL_MODEL_TESTS}.md.
+Остальные собственные файлы сохранены. Изменения shared files, merge, force push и изменение чужих веток не выполнялись.
+
+## Интеграционные ограничения и решения
+
+- NPC Registry: согласовать policy отображения неоднозначных полей, trusted findDuplicates/operationId/distinctFrom/registration receipt и реальную проверку идентичности.
+- NPC Memory: revision/time/hero/participants/audience-bound readAudience; deny-by-default, индивидуальные факты и наблюдаемые действия; подтверждение восприятия; никакого собственного хранилища Narrative.
+- Persistence: журнал v2 с полным проверенным предложением и matches; атомарное сохранение и защита приватных данных, сверка неопределённых исходов. Не мигрировать неполные записи повторной генерацией. Старые несовместимые записи блокируются до доверенной сверки.
+- World/session: CAS, проверка смысловой допустимости, полномочий, жизненного статуса, отношений, времени и мира, единая транзакция. Реальная атомарность и rollback не доказаны fixture. Сложный межспикерный обмен после восприятия продолжается на следующем подтверждённом снимке, а не через промежуточный commit; объединение физического действия и диалога требует внешнего контракта.
+- Android: отображать только receipt и безопасные ошибки; не передавать приватный журнал/сырой proposal. Не повторять неопределённые операции вслепую.
+- Централизованный CI, исходные 97 тестов и реальные интеграционные проверки выполняет главный штаб. Не изменялись package.json/workflows. Повторный запуск исходных 97 в этом этапе не заявляется.
+
+Изолированная функциональность проверена; новые функции не добавлять после заморозки. Контракт остаётся предложением для утверждения главным штабом. Разрешены только исправления дефектов или подтверждённой интеграционной несовместимости.
