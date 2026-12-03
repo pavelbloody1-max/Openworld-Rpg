@@ -1,0 +1,60 @@
+diff --git a/dist/game/save.js b/dist/game/save.js
+--- a/dist/game/save.js
++++ b/dist/game/save.js
+@@ -1,4 +1,7 @@
+ import { gzipSave, gunzipSave, isGzipSave } from './archive.js';
++import { encodePersistenceGzipStrict } from './persistence-stream.js';
++import { decodePersistenceFile } from './persistence-deserializer.js';
++import { readCampaignMetadata } from './persistence-storage.js';
+ import { validateEntry, validateHistory, validateState, validateTransition } from './validation.js';
+ 
+ const MAGIC='infinite-worlds';
+@@ -27,9 +30,10 @@
+ 
+ export const encodeSave=(state,history)=>encode(state,history,MAX_SAVE_BYTES);
+ 
+-export async function encodeSaveFile(state,history,{compressed=false}={}) {
++export async function encodeSaveFile(state,history,{compressed=false,persistenceMode='legacy'}={}) {
+   if(!compressed)return new Blob([await encodeSave(state,history)],{type:'application/json'});
+   if(typeof CompressionStream!=='function')throw Error('Для сжатого архива обновите браузер или Android System WebView.');
++  if(persistenceMode==='strict')return encodePersistenceGzipStrict({state,history},{validate:({state,history})=>{validateState(state);validateHistory(state,history);}});
+   return gzipSave(await encode(state,history,MAX_EXPANDED_SAVE_BYTES),MAX_SAVE_BYTES);
+ }
+ 
+@@ -50,9 +54,17 @@
+ 
+ export const decodeSave=raw=>decode(raw,MAX_SAVE_BYTES);
+ 
+-export async function decodeSaveFile(file) {
++export async function decodeSaveFile(file,{persistenceMode='legacy'}={}) {
+   if(!(file instanceof Blob)||file.size>MAX_SAVE_BYTES)throw Error('Файл слишком большой или недоступен.');
+-  if(!await isGzipSave(file))return decode(await file.text(),MAX_SAVE_BYTES,true);
++  if(persistenceMode==='strict'){
++    let restored;
++    await decodePersistenceFile(file,{validate:(payload,version)=>{
++      const {state,history}=migrations.get(version)(payload);
++      validateState(state);validateHistory(state,history);restored={state,history};
++    }});
++    return restored;
++  }
++  if(!await isGzipSave(file))return decode(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()),MAX_SAVE_BYTES,true);
+   if(typeof DecompressionStream!=='function')throw Error('Для сжатого архива обновите браузер или Android System WebView.');
+   return decode(await gunzipSave(file,MAX_EXPANDED_SAVE_BYTES),MAX_EXPANDED_SAVE_BYTES,true);
+ }
+@@ -103,15 +115,7 @@
+   }
+ 
+   return {
+-    list: () => transaction(['campaigns'],'readonly',async({campaigns})=>(await request(campaigns.getAll()))
+-      .sort((a,b)=>b.updated-a.updated).map(record=>{
+-        const state=[record.current,record.previous,record.preSwitch,record.manual].find(candidate=>{
+-          try{return validateState(candidate);}catch{return false;}
+-        });
+-        return state?{id:record.id,name:state.world.name,genre:state.world.genre,
+-          hero:state.hero.name,revision:state.revision,updated:record.updated,manual:record.manual?.revision??null,
+-          preSwitch:record.preSwitch?.revision??null}:null;
+-      }).filter(Boolean)),
++    list: () => transaction(['campaigns'],'readonly',({campaigns})=>readCampaignMetadata(campaigns,validateState)),
+     append: (state,entry,expected,{checkpoint=false}={}) => {
+       validateState(state);
+       validateEntry(entry);
