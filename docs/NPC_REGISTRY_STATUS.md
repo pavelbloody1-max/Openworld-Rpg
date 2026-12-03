@@ -1,0 +1,52 @@
+# 01 — Infinite Worlds | NPC Registry
+
+- Branch: `feature/061-npc-registry`
+- Agreed baseline: `c0f1f8e7b0c9b057b6e84b0e8581d712e7194195`
+- Application baseline: 0.6.0 (unchanged)
+- Last verified remote HEAD before implementation checkpoint: `c0f1f8e7b0c9b057b6e84b0e8581d712e7194195`
+- Status: TESTING — final remote verification pending at the moment this checkpoint is prepared.
+
+## Audit
+
+All 12 requested baseline sources were retrieved from the agreed SHA; also package.json, util.js, lifespan.js, baseline/scale workflow and BASELINE_061.md. Baseline has `state.npcs`, `npc-<index>`, birth `resident-<day>`, initial hero `hero`, legacy `heir-<revision>`, existing avatar/lineage/family structures. Current validation rejects rename, non-birth addition and removal and enforces a 100 resident record limit. No baseline file changed. See contract for ownership and proposed integration changes.
+
+## Local implementation
+
+- `dist/game/npc-registry.js` — dependency-injected registry, deterministic IDs, external identity adapter, structured validated proposals, canonical idempotency receipts, candidate review, three significance levels, revision-controlled patches and evidence, restricted views, exact Unicode indexes, JSON component snapshots and strict structural reconstruction.
+- `tests/npc-registry.test.mjs` — 59 Node tests covering requested scenarios plus failure atomicity, pagination, confidentiality, canonical byte equality and baseline-shaped compatibility. All passed.
+- `tests/npc-registry-load.test.mjs` — 3 measured synthetic sizes; 10,000 get and 10,000 search checks per size, round-trip byte equivalence.
+- `docs/NPC_REGISTRY_CONTRACT.md` — proposed versioned API, ownership, errors, persistence and integration requests.
+- `docs/NPC_REGISTRY_STATUS.md` — this document.
+
+## Test evidence
+
+Node 22.16.0. Local command `node --experimental-default-type=module --test tests/npc-registry.test.mjs`: 59 passed, 0 failed, 0 skipped. The explicit local flag is only needed for a standalone patch outside the baseline `package.json` (`type: module`). In the repo use `node tests/npc-registry.test.mjs`. Includes load correctness at 100, 1,000, 10,000 records. Additional load command `node --experimental-default-type=module --expose-gc tests/npc-registry-load.test.mjs N`; separate process for each N, GC before/after registration, 10,000 samples each for get/search. Latest measured run:
+
+| NPC | register ms | mean get µs | mean restricted search µs | heap delta bytes | RSS delta bytes | JSON bytes | serialize ms | restore ms |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 13.123 | 2.369 | 10.332 | 410632 | 4980736 | 54145 | 0.720 | 24.552 |
+| 1000 | 81.665 | 2.023 | 8.666 | 2875616 | 17674240 | 547888 | 7.218 | 50.582 |
+| 10000 | 536.142 | 2.382 | 10.073 | 29577008 | 70352896 | 5548291 | 119.239 | 448.508 |
+
+Memory measurements are increments, not total process RSS or peak memory. Workload uses distinct names and aliases with shared profession/faction; exact indexed search, not full-text or real-world simulation. Timing is environment-specific; no hard performance threshold claimed. No simulation beyond 500 years was performed (no new world simulation was executed).
+
+## Corrected issues during local development
+
+- Canonicalized object field order for byte-identical replay; rejected sparse lists and null/invalid types.
+- Exact ID/reference equality separated from normalized names; Russian ё/е and NFKC search; multiline biography preserved.
+- Replaced external location/age assumptions with dynamic context; refresh is atomic on missing identity/collision/context error. Preserved birthday through active hero shadow, existing former avatar occupation and explicit race. Reputation external and protected.
+- Added bound and explicit pagination for >100 duplicate candidates; reject stale/invented candidate lists; never auto-merge same name.
+- Filter public search against redacted views to prevent confirming secret search predicates; external owned profile fields cannot be overwritten.
+
+## Limits and pending integration
+
+- Existing engine is unchanged. Current global validator cannot accept AI-introduced residents or rename without coordinated integration. Proposed ownership/transaction rules in contract; no claim of integration or APK.
+- Existing NPC compatibility tested using representative fixtures with the actual audited baseline field layout; original engine tests and browser/Android integration not run in this environment. Direct terminal GitHub checkout failed (`Could not resolve host`); original baseline ZIP not accessible as a local file; connector reads confirmed actual code and original archive blob but not a local full checkout. Existing 97/97 and paired 100/300/500-year results are prior baseline results, not current test claims. Existing baseline workflow only triggers for `develop/0.6.1` push or archive PR; no changes or PR authorized. Scale dispatch not used (not component test). Main should add agreed CI commands and rerun full suite after integration.
+- External adapters are trusted synchronous pure callbacks. World evidence, location/social-reference validity, reservation and access policy require real engine dependencies. Tests supply controlled fixtures only. Registry does not invent or enforce other systems' rules; default mutations without required policy fail, default access denies. No private data is returned through public results unless authorized. Timing side channels not covered; full trusted internal APIs must not be forwarded to the model.
+- Baseline profile field lengths and role-code mapping may require coordinated UI/schema adaptation. External authoritative fields are not changed here; approved owner changes followed by refresh. Archived attached identities require external archive access.
+- JSON component format v1 only; no global save/migration/compaction. Ledger grows with confirmed operations; 10,000 NPC synthetic size above is not a world population guarantee. More than 10,000 possible duplicate candidates requires approved alternate review protocol. Public search is exact indexed, limited to 100 results per page. Initial location is only a staging hint when no current context provider; production must supply `getContext`.
+- Execution Guard plugin not exposed in available tools; principles applied manually. No Sol, Work, Codex, other branch writes, force push, merges, global workflow or version change.
+
+## Main coordination
+
+See `NPC_REGISTRY_CONTRACT.md`, section 6 for integration requests (world transaction/ownership, Memory/visibility, Persistence/archive, Android/QA/CI). No other direction's code is touched. Readiness is component-only and must be confirmed by remote byte verification, branch isolation and final checkpoint.

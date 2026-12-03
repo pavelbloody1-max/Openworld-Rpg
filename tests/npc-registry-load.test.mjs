@@ -1,0 +1,23 @@
+// Run separately: node --expose-gc tests/npc-registry-load.test.mjs [100|1000|10000]
+import {performance} from 'node:perf_hooks';
+import assert from 'node:assert/strict';
+import {createNPCRegistry} from '../dist/game/npc-registry.js';
+const n=Number(process.argv[2]??10000);
+assert.ok([100,1000,10000].includes(n));
+assert.equal(typeof global.gc,'function','Run with --expose-gc');
+const deps={isReserved:()=>false,validate:()=>true,canRead:()=>true};
+const reason={kind:'event',eventId:'benchmark'};
+global.gc();const before=process.memoryUsage(),start=performance.now();
+const r=createNPCRegistry(deps);
+for(let i=0;i<n;i++)r.register({operationId:'op-'+i,profile:{name:'Персонаж '+i,surname:'Род '+(i%50),aliases:['Псевдоним '+i],occupation:'Ремесленник',factionId:'guild'},reason});
+const registrationMs=performance.now()-start;
+global.gc();const after=process.memoryUsage();
+const samples=10000;
+let t=performance.now();for(let i=0;i<samples;i++)assert.equal(r.get('registry-'+(i%n+1)).profile.name,'Персонаж '+(i%n));
+const getUs=(performance.now()-t)*1000/samples;
+t=performance.now();for(let i=0;i<samples;i++)assert.equal(r.search({name:'Персонаж '+(i%n),factionId:'guild'},{limit:1})[0].id,'registry-'+(i%n+1));
+const searchUs=(performance.now()-t)*1000/samples;
+t=performance.now();const json=JSON.stringify(r.serialize());const serializeMs=performance.now()-t;
+t=performance.now();const restored=createNPCRegistry(deps,JSON.parse(json));const restoreMs=performance.now()-t;
+assert.equal(restored.get('registry-'+n).profile.name,'Персонаж '+(n-1));assert.equal(JSON.stringify(restored.serialize()),json);
+console.log(JSON.stringify({n,node:process.version,registrationMs,getUs,searchUs,heapDeltaBytes:after.heapUsed-before.heapUsed,rssDeltaBytes:after.rss-before.rss,serializedBytes:Buffer.byteLength(json),serializeMs,restoreMs,samples}));
