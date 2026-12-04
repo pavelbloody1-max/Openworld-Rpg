@@ -17,3 +17,13 @@ test('invalid cursors, search size, cross context and revision mismatch',()=>{
   for(const c of ['',{},'x'.repeat(1025),undefined])assert.equal(boundedCursor(c),false);assert.equal(boundedQuery('x'.repeat(513)),false);
   for(const p of [{contextId:'other',items:[]},{contextId:'h',revision:6,items:[]},{contextId:'h',revision:7,items:[],nextCursor:{}},{contextId:'h',revision:7,items:Array(51).fill({})}])assert.deepEqual(inspectPage(p,{contextId:'h',revision:7,limit:50}),{status:'error'});
 });
+test('non-enumerable array fields and accessor cursors rejected without reading them',()=>{
+  const row=[{id:'one'}];Object.defineProperty(row,'metadata',{value:'not JSON',enumerable:false});
+  assert.equal(boundedItems(row),false);
+  const nested=['one'];Object.defineProperty(nested,'metadata',{value:'not JSON',enumerable:false});
+  assert.equal(boundedJSON({nested}),false);
+  const unusual=[{id:'one'}];Object.setPrototypeOf(unusual,Object.create(Array.prototype));
+  assert.equal(boundedItems(unusual),false);
+  let reads=0;const page={contextId:'h',items:[],get nextCursor(){reads++;return 'opaque'}};
+  assert.deepEqual(inspectPage(page,{contextId:'h',limit:50}),{status:'error'});assert.equal(reads,0);
+});
