@@ -1,10 +1,20 @@
-# Android & QA test plan
-Run independently: node --test tests/android-qa.test.mjs; python tests/android-qa/browser.py; python tests/android-qa/composer.py (Python Playwright + Chromium; IW_CHROMIUM optional). Existing npm test and browser suites unchanged. Current tests cover draft/Unicode, pending duplicate lock, confirmed/rejected/unknown, authorized retry identity, stale and oversize pages, literal DOM text and field allowlist, component widths and composer focus. Original app/browser navigation and engine suite pending.
-## Integration gates (all pending until approved)
-1. Original startup, no-save and damaged-save menu, scenario text, network failure, model retry/reconciliation, confirmed-only history, scrolling/keyboard/large fonts.
-2. Registry + Narrative: newly proposed NPC appears under stable ID; same-name NPCs remain separate, partial profile, denied data absent.
-3. Narrative + Memory: political-marriage morning scenario; actions, follow-up conversations/obligations and permitted relationship history; no private fields.
-4. Registry + Simulation: ageing, family and relocation retain ID; death, hero succession and family navigation, authorized journal without hidden counts.
-5. Simulation + Memory: historical relatives and permitted memories after succession.
-6. All + Persistence: manual/autosave, confirmed write, export/import cancel/failure, corrupted/incompatible save, recovery, offline local access, relaunch/process death without duplicate action.
-7. Full Android: creation, narrative, profiles, save, exit, relaunch and continuation; verify stable ID and data. Physical keyboard, rotation, background, connectivity, SAF, WebView isolation, signature, install/update, memory and large datasets. Do not equate fixture tests with these gates.
+# Android QA reproducible test plan
+
+Node 22.16.0; JDK 21.0.12.1; Chromium 144.0.7559.96; Python Playwright 1.57.0. Exact source reconstructed via GitHub blob hashes for executed tests. No network restrictions bypassed.
+
+Commands from repository root:
+
+```sh
+node --test tests/android-qa.test.mjs tests/android-qa/data-budget.test.mjs tests/android-qa/scoped-action.test.mjs
+mkdir -p classes
+javac --release 8 -d classes android/src/com/infiniteworlds/rpg/{WebPolicy,ExportSession}.java tests/android-qa/{WebPolicyTest,ExportSessionTest}.java
+java -cp classes com.infiniteworlds.rpg.WebPolicyTest
+java -cp classes com.infiniteworlds.rpg.ExportSessionTest
+for t in csp browser composer screens performance; do python "tests/android-qa/$t.py"; done
+bash -n android/build.sh
+bash android/build.sh /tmp/iwqa-check.apk
+```
+
+Executed: Node 33/33, JVM 28+53 checks, five Chromium scripts passed, 15 performance runs, shell syntax pass, build blocked exit 1. Exact code checkpoint 8efbd930d71da8240d4c29cd6e31c81802ea9fed. No Android runtime. The 87-item matrix distinguishes isolated evidence and pending integration. Fixture political-marriage campaign uses synthetic proposal, confirmed receipts, stable NPC identity and memory; no claim of real model, actual durable save or complete lifecycle. Controller recovery tested with test CAS store and authoritative fixtures, not Android process death.
+
+Next HQ gates: install approved CI, run original npm test and full-app browser tests on exact SHA; apply startup patch in disposable checkout and update only authorized integration expectations; supply real trusted host per CONTRACT; execute scenario through real Narrative/Registry/Memory/Simulation/Persistence; verify rollback, duplicate side effects, actual kill/restart, corrupted/incompatible saves, permissions, and native export close/error/cancel/rotation. No production test stubs. Test actual device using DEVICE_TESTS. No freeze until critical integration/security checks resolved.

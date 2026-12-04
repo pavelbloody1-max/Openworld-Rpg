@@ -1,0 +1,138 @@
+# Proposal only. HQ must approve and install under .github/workflows/.
+name: Android QA development checkpoint
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: 'HQ-approved exact 40-character commit SHA'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  android-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SOURCE_SHA: ${ inputs.source_sha }}
+    steps:
+      - name: Validate requested SHA
+        shell: bash
+        run: '[[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${ inputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Confirm checkout and environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa-logs qa-apk
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git rev-parse HEAD > qa-logs/commit.txt
+          { node --version; java -version; python --version; uname -a; } > qa-logs/environment.txt 2>&1
+      - name: Node and original regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/android-qa.test.mjs tests/android-qa/data-budget.test.mjs tests/android-qa/scoped-action.test.mjs | tee qa-logs/node-qa.log
+          npm test | tee qa-logs/original-regression.log
+      - name: Pure Java tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/iw-java"
+          javac --release 8 -d "$RUNNER_TEMP/iw-java" android/src/com/infiniteworlds/rpg/{WebPolicy,ExportSession}.java tests/android-qa/{WebPolicyTest,ExportSessionTest}.java 2>&1 | tee qa-logs/javac.log
+          java -cp "$RUNNER_TEMP/iw-java" com.infiniteworlds.rpg.WebPolicyTest | tee qa-logs/web-policy.log
+          java -cp "$RUNNER_TEMP/iw-java" com.infiniteworlds.rpg.ExportSessionTest | tee qa-logs/export-session.log
+      - name: Browser dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install playwright==1.57.0
+          python -m playwright install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/iw-node" --no-save playwright@1.57.0
+          echo "IW_CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+          echo "IW_PLAYWRIGHT=$RUNNER_TEMP/iw-node/node_modules/playwright" >> "$GITHUB_ENV"
+      - name: Isolated browser QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          for t in csp browser composer screens; do
+            python "tests/android-qa/$t.py" | tee "qa-logs/$t.log"
+          done
+          python tests/android-qa/performance.py > qa-logs/performance.json
+          python -m json.tool qa-logs/performance.json >/dev/null
+      - name: Existing full-app browser tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          node server.mjs > qa-logs/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:3000/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3000/ >/dev/null
+          export IW_TEST_URL=http://127.0.0.1:3000 IW_TEST_OUTPUT="$PWD/qa-logs/browser-artifacts"
+          for t in browser browser-storage browser-family browser-succession; do
+            node "tests/$t.mjs" | tee "qa-logs/full-$t.log"
+          done
+      - name: Android SDK 35 and Build Tools 35.0.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK root unavailable}}"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$manager"
+          set +o pipefail
+          yes | "$manager" --licenses > qa-logs/sdk-licenses.log
+          set -o pipefail
+          "$manager" --install 'platforms;android-35' 'build-tools;35.0.0' | tee qa-logs/sdk-install.log
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+      - name: Build development APK (temporary key only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export IW_ANDROID_KEYSTORE="$RUNNER_TEMP/iw-dev/infinite-worlds-debug.jks"
+          bash android/build.sh "$PWD/qa-apk/Infinite-Worlds-development.apk" 2>&1 | tee qa-logs/android-build.log
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=qa-apk/Infinite-Worlds-development.apk
+          bt="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+          test -s "$apk"
+          stat -c '%s bytes' "$apk" | tee qa-logs/apk-size.txt
+          sha256sum "$apk" | tee qa-logs/apk-sha256.txt
+          unzip -t "$apk" > qa-logs/apk-zip.log
+          unzip -Z1 "$apk" > qa-logs/apk-entries.txt
+          for entry in AndroidManifest.xml classes.dex assets/game/index.html assets/game/app.js assets/game/ui/android-qa/screens.js; do
+            grep -Fx "$entry" qa-logs/apk-entries.txt
+          done
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee qa-logs/apk-signature.log
+          "$bt/zipalign" -c -p 4 "$apk" | tee qa-logs/apk-alignment.log
+          "$bt/aapt2" dump badging "$apk" | tee qa-logs/apk-badging.log
+          grep -F "package: name='com.infiniteworlds.rpg' versionCode='6' versionName='0.6.0'" qa-logs/apk-badging.log
+          grep -Fx "sdkVersion:'26'" qa-logs/apk-badging.log
+          grep -Fx "targetSdkVersion:'34'" qa-logs/apk-badging.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-qa-logs-${ github.run_id }}
+          path: qa-logs/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: development-apk-${ github.run_id }}
+          path: qa-apk/Infinite-Worlds-development.apk
+          if-no-files-found: error

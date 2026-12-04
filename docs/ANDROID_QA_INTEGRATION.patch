@@ -1,0 +1,181 @@
+diff --git a/dist/app.js b/dist/app.js
+--- a/dist/app.js
++++ b/dist/app.js
+@@ -85,7 +85,8 @@
+   $('journal-search').addEventListener('input',()=>{journalPage=0;renderJournalList();});
+ }
+ async function setView(next, scroll=true) {
+-  if(!state)return;
++  if(!library||(!state&&next!=='worlds'))return;
++  const worlds=next==='worlds'?await library.list():null;
+   selected=next;
+   for(const key of ['play','journal','worlds'])$(key+'-view').hidden=next!==key;
+   for(const tab of document.querySelectorAll('.tabs [data-view]')){
+@@ -95,7 +96,14 @@
+   $('startup').hidden=true;
+   if(next==='play')renderPlay();
+   if(next==='journal')renderJournal();
+-  if(next==='worlds')$('world-list').innerHTML=view.worldsList(await library.list(),state.id);
++  if(next==='worlds'){
++    $('world-list').innerHTML=view.worldsList(worlds,state?.id);
++    if(!state){
++      const notice=document.createElement('p');
++      notice.textContent='Выберите кампанию или явно начните новую игру. Повреждённые или несовместимые записи могут отсутствовать в этом списке.';
++      $('world-list').prepend(notice);
++    }
++  }
+   if(scroll)window.scrollTo(0,0);
+ }
+ function useCampaign(loaded) {
+@@ -224,7 +232,7 @@
+   if(!compressed){
+     try{
+       const text=await encodeSave(loaded.state,loaded.history);
+-      if(bridge?.exportSave)bridge.exportSave(name,text);
++      if(bridge?.exportSave){if(bridge.exportSave(name,text)!==true)throw Error('Экспорт не принят Android.');}
+       else downloadSave(name,new Blob([text],{type:'application/json'}));
+       return;
+     }catch(error){
+@@ -251,7 +259,7 @@
+   anchor.click();
+   anchor.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),1000);
+-  showToast('Сохранение экспортировано.');
++  showToast('Файл передан браузеру для скачивания.');
+ }
+ 
+ document.addEventListener('click',async event=>{
+@@ -261,8 +269,33 @@
+     button.closest('dialog').close();
+     return;
+   }
+-  if(button.dataset.view){setView(button.dataset.view).catch(report);return;}
+-  if(!library||!state)return;
++  if(button.dataset.view){if(library)setView(state?button.dataset.view:'worlds').catch(report);return;}
++  if(!library)return;
++  if(button.classList.contains('new-world')){
++    if(running||loadingWorld){showToast('Дождитесь завершения текущего действия.');return;}
++    $('world-error').textContent='';
++    updateGenre();
++    $('world-dialog').showModal();
++    return;
++  }
++  const target=button.dataset.load??button.dataset.checkpoint??button.dataset.preSwitch??button.dataset.export;
++  if(target){
++    if(running||loadingWorld){showToast('Дождитесь завершения текущего действия.');return;}
++    loadingWorld=true;
++    button.disabled=true;
++    try{
++      if(button.dataset.export)await exportCampaign(target,button.hasAttribute('data-compressed'));
++      else {
++        const snapshot=button.dataset.preSwitch?'succession':Boolean(button.dataset.checkpoint);
++        const loaded=await library.load(target,snapshot);
++        await useCampaign(snapshot?await library.importCopy(loaded):loaded);
++        if(snapshot)showToast('Снимок загружен в отдельную кампанию.');
++      }
++    }catch(error){report(error);}
++    finally{loadingWorld=false;button.disabled=false;}
++    return;
++  }
++  if(!state)return;
+   if(button.dataset.ward){
+     const npc=byId(state.npcs,detailsNPC);
+     if(!npc)return;
+@@ -278,14 +311,6 @@
+     });
+     return;
+   }
+-  if(button.classList.contains('new-world')){
+-    if(running||loadingWorld){showToast('Дождитесь завершения текущего действия.');return;}
+-    worldForm.reset();
+-    $('world-error').textContent='';
+-    updateGenre();
+-    $('world-dialog').showModal();
+-    return;
+-  }
+   if(button.dataset.command){
+     const command=button.dataset.command;
+     if(command==='profile'){
+@@ -316,22 +341,7 @@
+     return;
+   }
+   if(button.dataset.page){journalPage+=Number(button.dataset.page);renderJournalList();return;}
+-  const target=button.dataset.load??button.dataset.checkpoint??button.dataset.preSwitch??button.dataset.export;
+-  if(target){
+-    if(running||loadingWorld){showToast('Дождитесь завершения текущего действия.');return;}
+-    loadingWorld=true;
+-    button.disabled=true;
+-    try{
+-      if(button.dataset.export)await exportCampaign(target,button.hasAttribute('data-compressed'));
+-      else {
+-        const snapshot=button.dataset.preSwitch?'succession':Boolean(button.dataset.checkpoint);
+-        const loaded=await library.load(target,snapshot);
+-        await useCampaign(snapshot?await library.importCopy(loaded):loaded);
+-        if(snapshot)showToast('Снимок загружен в отдельную кампанию.');
+-      }
+-    }catch(error){report(error);}
+-    finally{loadingWorld=false;button.disabled=false;}
+-  }
++
+ });
+ 
+ async function saveTransition(operation, {dialog,error,checkpoint=false,focus,controls=dialog,after}={}) {
+@@ -617,7 +627,7 @@
+ });
+ worldForm.addEventListener('submit',async e=>{
+   e.preventDefault();
+-  if(loadingWorld||running||$('ai-character').disabled)return;
++  if(!library||loadingWorld||running||$('ai-character').disabled)return;
+   const data=new FormData(worldForm);
+   const button=$('create-button'), message=$('world-error');
+   const keys=['age','race','occupation','origin','appearance','personality','status','biography','goals','strengths','weaknesses','abilities'];
+@@ -630,7 +640,7 @@
+   loadingWorld=true;
+   button.disabled=true;
+   message.textContent='Создаём мир…';
+-  try{await newCampaign(config,createAI(settings));$('world-dialog').close();}
++  try{await newCampaign(config,createAI(settings));$('world-dialog').close();worldForm.reset();updateGenre();}
+   catch(error){report(error,message);}
+   finally{loadingWorld=false;button.disabled=false;}
+ });
+@@ -691,16 +701,8 @@
+     settings=stored;
+   }catch{}
+   library=await openLibrary();
+-  const active=readLocal('current');
+-  const worlds=await library.list();
+-  for(const row of worlds.sort((a,b)=>Number(b.id===active)-Number(a.id===active))){
+-    try {await useCampaign(await library.load(row.id));return;}
+-    catch(error){report(error);}
+-  }
+-  await newCampaign({
+-    genre:'fantasy',seed:2841,difficulty:'balanced',generations:true,
+-    character:{name:'Эйра Вейл',age:26,occupation:'Следопыт',origin:'Деревни северного тракта',skills:{might:2,insight:3,charm:2,craft:1},goals:['Выяснить, чья печать на конверте']}
+-  });
++  // No world creation, loading or recovery until the player chooses it.
++  await setView('worlds');
+ }
+ 
+ document.addEventListener('click',async e=>{
+@@ -719,7 +721,8 @@
+ $('save-status').before(saveControl);
+ 
+ init().catch(error=>{
+-  $('startup').textContent='Игра не запустилась. '+(error.message||'Проверьте доступ к хранилищу браузера.');
++  $('startup').hidden=false;
++  $('startup').textContent='Не удалось открыть хранилище. Повторите запуск или проверьте доступ к нему. Мир не создан автоматически.';
+ });
+ if('serviceWorker' in navigator&&location.hostname!=='appassets.androidplatform.net')
+   navigator.serviceWorker.register('/sw.js').catch(()=>{});
+diff --git a/dist/views.js b/dist/views.js
+--- a/dist/views.js
++++ b/dist/views.js
+@@ -328,7 +328,7 @@
+         ${world.manual!==null?`<button type="button" class="button button-outline small" data-checkpoint="${esc(world.id)}">Копия ручного сохранения · ${world.manual}</button>`:''}
+         ${world.preSwitch!=null?`<button type="button" class="button button-outline small" data-pre-switch="${esc(world.id)}">Копия до смены героя · ${world.preSwitch}</button>`:''}
+       </div>
+-    </article>`).join(''):'<p class="panel startup empty">Пока нет сохранённых миров.</p>';
++    </article>`).join(''):'<p class="panel startup empty">Нет доступных кампаний. Повреждённые записи могут отсутствовать в списке.</p>';
+ }
+ export function journalShell(state, history) {
+   const quests=state.quests.slice().sort((a,b)=>a.status.localeCompare(b.status)).slice(0,25).map(q=>

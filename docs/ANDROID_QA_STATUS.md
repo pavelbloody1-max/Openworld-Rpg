@@ -1,13 +1,15 @@
-# 06 — Infinite Worlds | Android & QA
-Status: IN DEVELOPMENT. Branch: feature/061-android-qa.
-Baseline and last confirmed pre-write HEAD: c0f1f8e7b0c9b057b6e84b0e8581d712e7194195. The commit containing this file is the next checkpoint; verify with git rev-parse HEAD.
-## Scope and evidence
-- Original tree and Android manifest, build.sh, MainActivity.java, network security config, app.js, views.js, index.html, style.css, sw.js, package.json, workflow and browser-test excerpts retrieved through GitHub.
-- Owned files in this checkpoint: dist/style.css (two declarations only), dist/ui/android-qa/interaction.js and interaction.css, tests/android-qa.test.mjs, tests/android-qa/browser.py, tests/android-qa/composer.py, docs/ANDROID_QA_*.md. Existing android/ is Android-owned but not edited. app.js, views.js and index.html integration points remain unchanged.
-- CSS regression: before fix, isolated composer fixture using extracted original CSS failed minimum 44 CSS px at 320 px; after patch 6 widths pass, including keyboard focus. Full checkout stylesheet test remains to be repeated.
-- Node 22.16.0: 10/10 independent tests passed. Chromium 144.0.7559.96: local DOM fixture passed at 320/360/393/412/480/768 px, literal HTML rendering, no hidden-field DOM output, unconfirmed records omitted, 50 items max. Synthetic declared data sizes 100/1,000/10,000/100,000 return 50 items each, 150 descendant elements. Not an engine/storage stress test.
-- Android SDK, adb, aapt2 and Gradle unavailable; direct git access failed DNS. Chromium HTTP navigation blocked by administrator. Original full app, original 97 tests, Android compile/install/signature and device not re-tested. No APK generated. Existing baseline/scale workflows do not build APK and do not auto-run on this branch.
-- Source findings: automatic demo world creation even when all load attempts fail, journal full-history filtering and in-memory history, WebView JS bridge frame exposure, unconfirmed retry and lifecycle recovery need cross-component contracts; no common files modified to address these yet.
-- Independent component is not imported by production app until approved wiring. No mock provider or alternate engine/storage added to production. No release readiness.
-## Remaining gates
-Full original regression/browser suite, Android build and security audit, lifecycle, actual provider contracts and UI wiring, main menu, scenario UI, NPC and family/history screens, save/error/offline flows, scroll restoration, real load/memory and device tests. Request headquarters approval for common-file patch and branch-specific CI; do not merge. See contract, test plan, benchmarks, build and device docs.
+# 06 — Android & QA: checkpoint recovery
+
+Status: TESTING / ANDROID BUILD PENDING / PHYSICAL DEVICE VALIDATION PENDING. Not frozen; not release-ready.
+
+- Original checkpoint: c1ed095e82e863dacb4fafe068767f8cbb334667.
+- Tested code checkpoint: 8efbd930d71da8240d4c29cd6e31c81802ea9fed (subsequent documentation commit does not change code).
+- Data-budget fix: 447a1eeb0d5af063c327092d28898e800ccd6f0c. Reject non-enumerable array properties, altered array prototypes and accessor cursors. Regression reproduced before fix; 33/33 Node tests after fix, 0 fail/skip/cancel/todo, exit 0. Prior checkpoint 32/32.
+- WebPolicy fix: reserved application origin must not fall through to network on rejected asset URI; includes case/trailing-dot variants and missing host. Four added denial assertions; 28/28 policy and 53/53 export JVM checks after fix. No native Activity execution.
+- Five browser scripts passed on exact reconstructed source: csp, browser, composer, screens, performance. 15 workload runs; see BENCHMARKS. Chromium is not Android WebView.
+- Existing screens isolated, no production wiring. Partial startup/export patch in ANDROID_QA_INTEGRATION.patch generated and context-applied against exact source in temporary memory, not installed or runtime-tested. Existing legacy list filters corrupt campaigns; load may recover destructively; explicit safe recovery needs coordinator. Full app and original 97 regressions not executed.
+- Build attempted: missing SDK API35/Build Tools35.0.0, exit 1, no APK. No signature/install/run. CI proposal is not installed or run.
+- Remaining integration gates: trusted authorized read projections, persistent CAS, authoritative Narrative 1.1 journal v2 lookup, scenario proposal identity/confirmation, integration of screens and offline recovery, actual WebView and SAF lifecycle tests, original regressions, physical TLR-LX9.
+- Branch isolated. No changes to protected app.js/views.js/index.html, engine, package.json, shared workflows, version, application ID or other branches. Patch is documentation only.
+
+See CONTRACT, SECURITY, BUILD, TEST_PLAN, BENCHMARKS, DEVICE_TESTS, TEST_COVERAGE and CI proposal. No release or integration-ready claim.

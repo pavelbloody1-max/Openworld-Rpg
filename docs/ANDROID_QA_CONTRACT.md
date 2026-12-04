@@ -1,23 +1,17 @@
-# Android & QA — draft contract 0.1
-PROPOSED ONLY; headquarters must approve, other directions are not bound. All requests carry authorized world/hero context. Producers must enforce access before serialization; UI cannot grant access. No secrets in diagnostics, exports or raw errors. All asynchronous calls have typed outcome; no assumed success.
-## Implemented isolated helpers
-- createActionController({submit,newId}): edit(text), send({retry=false}), reconcile(result), snapshot(). submit receives frozen {operationId,text}; supplier ensures globally unique IDs and backend idempotence. States idle/pending/confirmed/rejected/retryable/unknown. Confirmation must match ID and imply durable committed result. Exceptions and mismatches are unknown; preserve draft, disable resend. Explicit retry only when backend confirms safeToRetry, with same operation ID. Reconcile only trusted operation status. No persisted draft or operation state yet; app lifecycle recovery needs Persistence agreement.
-- createPageReader({read,limit=50}): load({cursor,contextId,query}), invalidate(). Reader receives limit <=50, authorized context and opaque cursor; returns {contextId,items,nextCursor,previousCursor}. Results ready/error/stale; reject oversize and mismatched context, invalidate when switching hero/world/view. No raw technical error output. Cursor/search and authorization handled by supplier.
-- renderNarrativePage(container,items): <=50 already-authorized entries; status confirmed, kind narration/hero/npc/event/notice, text, optional speaker. Uses textContent; ignores other fields. Returns count. No full authorization guarantee; supplier must never send private entries.
-## Proposed service interfaces
-Each read is side-effect-free, repeatable, cursor-paged where applicable, bounded by limit; stable IDs instead of names. Error states: unavailable/forbidden/notFound/invalid/timeout; do not reveal existence of forbidden entries. Mutations use caller/backend operation identity, progress and terminal result; do not retry ambiguous operations without reconciliation.
-| Service | Input | Result / constraints |
+# Android & QA — integration contract recovery
+
+Status: proposed, not integrated. Trusted coordinator owns all authorization and persistence. Shell only receives projections. Never bind arbitrary owner or accept a raw model reply as confirmed gameplay.
+
+| Source checkpoint | Existing interface | Required trusted adapter |
 |---|---|---|
-| createWorld | scenario text, optional hero details, operationId | durable world ID and scene or rejected/unknown; preserve scenario on errors |
-| currentScene | world/hero context | authorized confirmed scene, revision |
-| submitAction / actionStatus | context, text, operationId / ID | confirmed durable entry or rejected/retryable/unknown; preliminary text separate |
-| getNPC / searchNPC | context, stable npcId / query, cursor, limit | authorized profile / page; never hidden fields or counts |
-| family / interactions | context, npcId, cursor, limit | authorized edges and history; no inferred relatives |
-| journal | context, filters, cursor, limit | authorized confirmed page, opaque cursor, no secret totals |
-| currentHero | context | confirmed active hero ID and allowed profile |
-| save / load / restore | context, slot, operationId | progress and durable result; no replacement on error |
-| import / export | user-selected handle, operationId | progress, validation result, durable completion; no destructive failed import |
-| operationStatus | operationId, context | typed status and progress, safe retry flag |
-| diagnostics | explicit request | allowlisted platform/build/status/timings only; no key, prompt or save content |
-| modelStatus | selected supported provider | availability/typed error only; never key |
-No invented producer implementation. Proposed performance target: one page per read, <=50 DOM rows; measure latency separately for UI, storage and model. All service names and payloads subject to integration approval.
+| Registry 843fccb9f28aafce410ad12051a1c8c19661800f | getVisible(id,context), search(q,{limit,context,afterId}); nested profile | Map authorized profile to flat display row, stable ID, aliases; provide authorized met-NPC page and opaque cursor. No searchAdmin or hidden counts. |
+| Narrative 176ccc2b84b7bf31c68c8cc302c40addfc00fdfa (1.1) | proposeScenario(source,provider,{timeoutMs}); prepareTurnContext/prepareSceneContext; runValidatedTurn/runMultiSpeakerTurn; lookup(turnId) journal v2 | Assign trusted proposalId (not in existing proposal response), explicit confirmation; wrap only validated durable receipt with campaignId, heroId, sceneId, base revision, turnId, result, durable:true. Do not expose private input/views/proposal. |
+| Memory 9299c5e3195311f87406a6600f440188079357a9 | bind(owner).context(...) trusted capability | Coordinator binds active authorized hero and produces scoped history/promise projections; never expose arbitrary owner binding or administrative state. |
+| World 8c8f95b01c71acb893bdeb8741926a0b1adf19f3 | archive v2, historicalNPC (internal), resolveDeath/verifyCommittedDeathReceipt | Authorized family and historical projection only; no raw archive or proofs. |
+| Persistence 30c3aec2e559d3bbb2a1230eee8415f1a89a849b | createSegmentStore save/lookup/readComponent/checkpoint, readCampaignMetadata | Real durable atomic CAS technical store and authorized paged reads required; no approved direct API for these yet. Legacy openLibrary list filters damaged records and load may write recovered history. Never auto-load/restore at startup. |
+
+Scoped controller operationId equals turnId (proposal operation IDs are distinct); retains original campaign/hero/revision/scene and draft. On timeout or process recovery, consult authoritative journal. lookup returns {input,proposal,matches?,result}; null is authoritative absence, not error. Verify journal v2 and receipt before deriving display result. Legacy {input,result} insufficient. Do not resend on unknown/error without explicit safe-to-retry/no-commit evidence. Single atomic multispeaker commit, only player-visible events. Terminal committed result revision equals base+1. No direct model integration in UI.
+
+Host must implement store.read(scope), store.write(scope,expectedVersion,record) with atomic durable CAS (not test Map); readPage(kind, context including revision/cursor/limit/query/filters/id) with authorization before projection and no hidden counts. Page max 50, record 65536 bytes, page 524288 bytes, string 32768 UTF-16 units, depth 8, nodes 8192, fields 64, cursor 1024, query 512, context 256; large records need safe host pagination rather than silent truncation/deletion. Cursor is opaque, not offset authorization. Reject malformed, sparse, altered-prototype arrays and accessors. DOM allowlist is defense in depth, not authorization.
+
+Integration proposal patch only fixes startup flow, legacy draft retention and export feedback; it does not pretend to implement these trusted adapters. Full UI shell mount, authenticated profile/scene/history data, verified operation lookup, safe recovery and service worker wiring require HQ integration. No production test host.
