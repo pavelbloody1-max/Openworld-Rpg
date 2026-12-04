@@ -12,6 +12,8 @@ public final class WebPolicy {
         return query == null && (path == null || path.isEmpty() || "/".equals(path) || "/index.html".equals(path));
     }
     public static boolean connection(String scheme, String host, String userInfo) {
-        return userInfo == null && host != null && ("https".equals(scheme) || ("http".equals(scheme) && ("localhost".equals(host) || "127.0.0.1".equals(host))));
+        // Reserved app origin must never fall back to a real network request.
+        if (host == null || host.isEmpty() || APP_HOST.equalsIgnoreCase(host) || (APP_HOST + ".").equalsIgnoreCase(host)) return false;
+        return userInfo == null && ("https".equals(scheme) || ("http".equals(scheme) && ("localhost".equals(host) || "127.0.0.1".equals(host))));
     }
 }

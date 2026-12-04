@@ -12,6 +12,10 @@ public final class WebPolicyTest {
         check(!WebPolicy.entry("/game/ai.js",null)); check(!WebPolicy.entry("/","q"));
         for (String scheme:new String[]{"file","javascript","data","content","blob","ftp"}) check(!WebPolicy.connection(scheme,"localhost",null));
         check(WebPolicy.connection("https","model.example",null)); check(WebPolicy.connection("http","localhost",null));
+        check(!WebPolicy.connection("https",WebPolicy.APP_HOST,null));
+        check(!WebPolicy.connection("https","APPASSETS.ANDROIDPLATFORM.NET",null));
+        check(!WebPolicy.connection("https",WebPolicy.APP_HOST+".",null));
+        check(!WebPolicy.connection("https","",null));
         check(WebPolicy.connection("http","127.0.0.1",null)); check(!WebPolicy.connection("http","127.0.0.1.example",null));
         check(!WebPolicy.connection("http","192.168.1.1",null)); check(!WebPolicy.connection("https","model.example","user"));
         check(WebPolicy.CSP.contains("script-src 'self';")); check(WebPolicy.CSP.contains("frame-src 'none';"));
