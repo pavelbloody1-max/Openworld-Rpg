@@ -17,10 +17,12 @@ function projectionValid(n){
 }
 export function legacyArchivePolicy(archive,{authority,allowDeferredEstates=false}={}){
   validateArchive(archive);
-  const records=new Map(structuredClone(archive.records).map(e=>[e.npc.id,e]));
+  // Capture the structural archive snapshot; subsequent caller mutation must not change policy.
+  const {version,order,records:entries}=structuredClone(archive);
+  const records=new Map(entries.map(e=>[e.npc.id,e]));
   function population(state){
     check(Array.isArray(state?.npcs),'invalid legacy population');
-    check(archive.order.every((id,i)=>state.npcs[i]?.id===id),'legacy NPC order changed');
+    check(order.every((id,i)=>state.npcs[i]?.id===id),'legacy NPC order changed');
     const ids=new Set(),cases=new Set();let active=0,living=0,matched=0,pending=0;
     for(const n of state.npcs){
       check(identifier(n?.id)&&typeof n.alive==='boolean'&&!ids.has(n.id),'legacy NPC identifier collision');ids.add(n.id);
@@ -32,13 +34,13 @@ export function legacyArchivePolicy(archive,{authority,allowDeferredEstates=fals
         continue;
       }
       check(same(immutable(n),immutable(archived.npc))&&projectionValid(n),'historical record changed');
-      if(archive.version===1){active++;matched++;continue;}
+      if(version===1){active++;matched++;continue;}
       check(verifyHistoricalRecord(state,{...archived,npc:n},authority),'historical death or proof changed');matched++;
     }
     check(matched===records.size,'missing historical identity');return {ids,active,living,pending};
   }
   const policy=Object.freeze({
-    populationCounts(state){const {active,living,pending}=population(state);return {active,living,pending,archived:archive.version===2?records.size:0};},
+    populationCounts(state){const {active,living,pending}=population(state);return {active,living,pending,archived:version===2?records.size:0};},
     canBirth(state,npcId,reserved=0){
       check(identifier(npcId)&&[0,1].includes(reserved),'invalid birth request');
       const {ids,active,living}=population(state);return living<20&&active+reserved<100&&!ids.has(npcId);

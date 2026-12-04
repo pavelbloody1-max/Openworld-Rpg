@@ -1,0 +1,712 @@
+TAP version 13
+# Subtest: lossless move, original unchanged and ordering restored
+ok 1 - lossless move, original unchanged and ordering restored
+  ---
+  duration_ms: 4.200205
+  type: 'test'
+  ...
+# Subtest: living, current hero and missing death never moved
+ok 2 - living, current hero and missing death never moved
+  ---
+  duration_ms: 0.334596
+  type: 'test'
+  ...
+# Subtest: no finalization proof fails closed
+ok 3 - no finalization proof fails closed
+  ---
+  duration_ms: 0.196647
+  type: 'test'
+  ...
+# Subtest: defer money
+ok 4 - defer money
+  ---
+  duration_ms: 1.089949
+  type: 'test'
+  ...
+# Subtest: defer items
+ok 5 - defer items
+  ---
+  duration_ms: 0.241755
+  type: 'test'
+  ...
+# Subtest: defer equipment
+ok 6 - defer equipment
+  ---
+  duration_ms: 0.267054
+  type: 'test'
+  ...
+# Subtest: defer obligation
+ok 7 - defer obligation
+  ---
+  duration_ms: 0.390341
+  type: 'test'
+  ...
+# Subtest: defer union
+ok 8 - defer union
+  ---
+  duration_ms: 0.203568
+  type: 'test'
+  ...
+# Subtest: defer guardian
+ok 9 - defer guardian
+  ---
+  duration_ms: 0.48283
+  type: 'test'
+  ...
+# Subtest: defer household
+ok 10 - defer household
+  ---
+  duration_ms: 0.525725
+  type: 'test'
+  ...
+# Subtest: defer missing family
+ok 11 - defer missing family
+  ---
+  duration_ms: 0.330971
+  type: 'test'
+  ...
+# Subtest: defer nonzero hp
+ok 12 - defer nonzero hp
+  ---
+  duration_ms: 0.18491
+  type: 'test'
+  ...
+# Subtest: defer future death
+ok 13 - defer future death
+  ---
+  duration_ms: 0.197078
+  type: 'test'
+  ...
+# Subtest: defer designated successor
+ok 14 - defer designated successor
+  ---
+  duration_ms: 0.240524
+  type: 'test'
+  ...
+# Subtest: defer active contact
+ok 15 - defer active contact
+  ---
+  duration_ms: 0.243188
+  type: 'test'
+  ...
+# Subtest: idempotence and stable serialization
+ok 16 - idempotence and stable serialization
+  ---
+  duration_ms: 0.726599
+  type: 'test'
+  ...
+# Subtest: reject active/archive identifier collision
+ok 17 - reject active/archive identifier collision
+  ---
+  duration_ms: 0.483692
+  type: 'test'
+  ...
+# Subtest: reject duplicate active identifiers
+ok 18 - reject duplicate active identifiers
+  ---
+  duration_ms: 0.110027
+  type: 'test'
+  ...
+# Subtest: reject invalid archive, live record, duplicate id, malformed order
+ok 19 - reject invalid archive, live record, duplicate id, malformed order
+  ---
+  duration_ms: 0.802414
+  type: 'test'
+  ...
+# Subtest: historical lookup is detached
+ok 20 - historical lookup is detached
+  ---
+  duration_ms: 0.380586
+  type: 'test'
+  ...
+# Subtest: 120 historical records do not block birth capacity
+ok 21 - 120 historical records do not block birth capacity
+  ---
+  duration_ms: 18.961759
+  type: 'test'
+  ...
+# Subtest: preserve living limit and active record budget
+ok 22 - preserve living limit and active record budget
+  ---
+  duration_ms: 0.373245
+  type: 'test'
+  ...
+# Subtest: new additions append and order survives successive partitions
+ok 23 - new additions append and order survives successive partitions
+  ---
+  duration_ms: 0.29083
+  type: 'test'
+  ...
+# Subtest: family references are unchanged; archive retains birth and biography
+ok 24 - family references are unchanged; archive retains birth and biography
+  ---
+  duration_ms: 0.287605
+  type: 'test'
+  ...
+# Subtest: throwing finalization leaves original unchanged
+ok 25 - throwing finalization leaves original unchanged
+  ---
+  duration_ms: 0.313694
+  type: 'test'
+  ...
+# Subtest: eligible settlement and no mutation or RNG change
+ok 26 - eligible settlement and no mutation or RNG change
+  ---
+  duration_ms: 1.869329
+  type: 'test'
+  ...
+# Subtest: diagnostic settlement resources
+ok 27 - diagnostic settlement resources
+  ---
+  duration_ms: 0.328297
+  type: 'test'
+  ...
+# Subtest: diagnostic settlement tension
+ok 28 - diagnostic settlement tension
+  ---
+  duration_ms: 0.120452
+  type: 'test'
+  ...
+# Subtest: diagnostic settlement shelter
+ok 29 - diagnostic settlement shelter
+  ---
+  duration_ms: 0.106351
+  type: 'test'
+  ...
+# Subtest: diagnostic settlement adult
+ok 30 - diagnostic settlement adult
+  ---
+  duration_ms: 0.102966
+  type: 'test'
+  ...
+# Subtest: diagnostic settlement settlement cap
+ok 31 - diagnostic settlement settlement cap
+  ---
+  duration_ms: 0.164099
+  type: 'test'
+  ...
+# Subtest: diagnostic settlement recent dead birth
+ok 32 - diagnostic settlement recent dead birth
+  ---
+  duration_ms: 0.202646
+  type: 'test'
+  ...
+# Subtest: scheduled day, living limit, ID conflict and unresolved record budget
+ok 33 - scheduled day, living limit, ID conflict and unresolved record budget
+  ---
+  duration_ms: 1.674053
+  type: 'test'
+  ...
+# Subtest: untrusted injected policy refused
+ok 34 - untrusted injected policy refused
+  ---
+  duration_ms: 0.544885
+  type: 'test'
+  ...
+# Subtest: 120 verified historical records exempt from budget, not from identity lookup
+ok 35 - 120 verified historical records exempt from budget, not from identity lookup
+  ---
+  duration_ms: 20.843066
+  type: 'test'
+  ...
+# Subtest: new active NPC counts immediately
+ok 36 - new active NPC counts immediately
+  ---
+  duration_ms: 32.077523
+  type: 'test'
+  ...
+# Subtest: unarchived dead records still occupy budget
+ok 37 - unarchived dead records still occupy budget
+  ---
+  duration_ms: 18.919847
+  type: 'test'
+  ...
+# Subtest: reject missing
+ok 38 - reject missing
+  ---
+  duration_ms: 0.84631
+  type: 'test'
+  ...
+# Subtest: reject resurrected
+ok 39 - reject resurrected
+  ---
+  duration_ms: 0.450812
+  type: 'test'
+  ...
+# Subtest: reject asset change
+ok 40 - reject asset change
+  ---
+  duration_ms: 0.480047
+  type: 'test'
+  ...
+# Subtest: reject changed death
+ok 41 - reject changed death
+  ---
+  duration_ms: 0.334105
+  type: 'test'
+  ...
+# Subtest: reject duplicate
+ok 42 - reject duplicate
+  ---
+  duration_ms: 0.377681
+  type: 'test'
+  ...
+# Subtest: reject age change
+ok 43 - reject age change
+  ---
+  duration_ms: 0.504604
+  type: 'test'
+  ...
+# Subtest: policy does not share mutable archive references
+ok 44 - policy does not share mutable archive references
+  ---
+  duration_ms: 0.72001
+  type: 'test'
+  ...
+# Subtest: archive JSON restoration preserves decisions
+ok 45 - archive JSON restoration preserves decisions
+  ---
+  duration_ms: 8.081307
+  type: 'test'
+  ...
+# Subtest: invalid limits and reservations are rejected
+ok 46 - invalid limits and reservations are rejected
+  ---
+  duration_ms: 0.23111
+  type: 'test'
+  ...
+# Subtest: policy snapshots canonical archive order and version, even if caller mutates source
+ok 47 - policy snapshots canonical archive order and version, even if caller mutates source
+  ---
+  duration_ms: 1.024851
+  type: 'test'
+  ...
+# Subtest: migration in ordinary mode is lossless and idempotent
+ok 48 - migration in ordinary mode is lossless and idempotent
+  ---
+  duration_ms: 4.840534
+  type: 'test'
+  ...
+# Subtest: migration in generation mode is lossless and idempotent
+ok 49 - migration in generation mode is lossless and idempotent
+  ---
+  duration_ms: 1.043088
+  type: 'test'
+  ...
+# Subtest: ordinary missing evidence never fabricates date or cause
+ok 50 - ordinary missing evidence never fabricates date or cause
+  ---
+  duration_ms: 0.182196
+  type: 'test'
+  ...
+# Subtest: legacy death register alone provides day but not exact minute
+ok 51 - legacy death register alone provides day but not exact minute
+  ---
+  duration_ms: 0.203357
+  type: 'test'
+  ...
+# Subtest: unknown cause remains null despite text, exact death minute from event
+ok 52 - unknown cause remains null despite text, exact death minute from event
+  ---
+  duration_ms: 0.308727
+  type: 'test'
+  ...
+# Subtest: an arbitrary boolean predicator cannot authorize cold move
+ok 53 - an arbitrary boolean predicator cannot authorize cold move
+  ---
+  duration_ms: 0.159181
+  type: 'test'
+  ...
+# Subtest: fail closed: foreign journal
+ok 54 - fail closed: foreign journal
+  ---
+  duration_ms: 0.213243
+  type: 'test'
+  ...
+# Subtest: fail closed: future journal
+ok 55 - fail closed: future journal
+  ---
+  duration_ms: 0.209367
+  type: 'test'
+  ...
+# Subtest: fail closed: wrong participant
+ok 56 - fail closed: wrong participant
+  ---
+  duration_ms: 0.413976
+  type: 'test'
+  ...
+# Subtest: fail closed: unknown enum
+ok 57 - fail closed: unknown enum
+  ---
+  duration_ms: 0.34363
+  type: 'test'
+  ...
+# Subtest: fail closed: conflicting succession date
+ok 58 - fail closed: conflicting succession date
+  ---
+  duration_ms: 0.189386
+  type: 'test'
+  ...
+# Subtest: fail closed: conflicting succession cause
+ok 59 - fail closed: conflicting succession cause
+  ---
+  duration_ms: 0.131039
+  type: 'test'
+  ...
+# Subtest: fail closed: pending family
+ok 60 - fail closed: pending family
+  ---
+  duration_ms: 0.721151
+  type: 'test'
+  ...
+# Subtest: fail closed: pending estate
+ok 61 - fail closed: pending estate
+  ---
+  duration_ms: 0.149205
+  type: 'test'
+  ...
+# Subtest: fail closed: pending household
+ok 62 - fail closed: pending household
+  ---
+  duration_ms: 0.164058
+  type: 'test'
+  ...
+# Subtest: fail closed: pending obligation
+ok 63 - fail closed: pending obligation
+  ---
+  duration_ms: 0.140543
+  type: 'test'
+  ...
+# Subtest: fail closed: fake proof
+ok 64 - fail closed: fake proof
+  ---
+  duration_ms: 0.101544
+  type: 'test'
+  ...
+# Subtest: fail closed: lost transaction
+ok 65 - fail closed: lost transaction
+  ---
+  duration_ms: 0.103236
+  type: 'test'
+  ...
+# Subtest: fail closed: transaction prepared only
+ok 66 - fail closed: transaction prepared only
+  ---
+  duration_ms: 0.09932
+  type: 'test'
+  ...
+# Subtest: fail closed: extra missing event
+ok 67 - fail closed: extra missing event
+  ---
+  duration_ms: 0.14594
+  type: 'test'
+  ...
+# Subtest: fail closed: duplicate event ids
+ok 68 - fail closed: duplicate event ids
+  ---
+  duration_ms: 0.104839
+  type: 'test'
+  ...
+# Subtest: fail closed: second death event
+ok 69 - fail closed: second death event
+  ---
+  duration_ms: 0.132311
+  type: 'test'
+  ...
+# Subtest: estate, equipment and obligations remain attached to original owner, no duplication
+ok 70 - estate, equipment and obligations remain attached to original owner, no duplication
+  ---
+  duration_ms: 0.285432
+  type: 'test'
+  ...
+# Subtest: orphan household stock prevents transfer
+ok 71 - orphan household stock prevents transfer
+  ---
+  duration_ms: 0.194354
+  type: 'test'
+  ...
+# Subtest: v1 history restores and migrates; no old proof bypass
+ok 72 - v1 history restores and migrates; no old proof bypass
+  ---
+  duration_ms: 0.464393
+  type: 'test'
+  ...
+# Subtest: reordered active identities cannot silently change restored order
+ok 73 - reordered active identities cannot silently change restored order
+  ---
+  duration_ms: 0.506497
+  type: 'test'
+  ...
+# Subtest: migration rejects broken family reference and does not mutate
+ok 74 - migration rejects broken family reference and does not mutate
+  ---
+  duration_ms: 0.202917
+  type: 'test'
+  ...
+# Subtest: derived relationship updates allowed and retained, objective facts remain immutable
+ok 75 - derived relationship updates allowed and retained, objective facts remain immutable
+  ---
+  duration_ms: 0.922826
+  type: 'test'
+  ...
+# Subtest: 120 committed archived records do not block birth; absent proof still counts
+ok 76 - 120 committed archived records do not block birth; absent proof still counts
+  ---
+  duration_ms: 18.186697
+  type: 'test'
+  ...
+# Subtest: no stale proof accepted after archive on restored state
+ok 77 - no stale proof accepted after archive on restored state
+  ---
+  duration_ms: 0.304892
+  type: 'test'
+  ...
+# Subtest: later estate completion can bind original death and a separate committed settlement
+ok 78 - later estate completion can bind original death and a separate committed settlement
+  ---
+  duration_ms: 0.246633
+  type: 'test'
+  ...
+# Subtest: v2 migration with lost proof fails rather than silently dropping historical evidence
+ok 79 - v2 migration with lost proof fails rather than silently dropping historical evidence
+  ---
+  duration_ms: 0.294575
+  type: 'test'
+  ...
+# Subtest: stage death in generation mode, archive only after commit
+ok 80 - stage death in generation mode, archive only after commit
+  ---
+  duration_ms: 5.87544
+  type: 'test'
+  ...
+# Subtest: stage death in ordinary mode, archive only after commit
+ok 81 - stage death in ordinary mode, archive only after commit
+  ---
+  duration_ms: 0.881293
+  type: 'test'
+  ...
+# Subtest: replay after JSON restore cannot emit or distribute twice
+ok 82 - replay after JSON restore cannot emit or distribute twice
+  ---
+  duration_ms: 0.648691
+  type: 'test'
+  ...
+# Subtest: conflicting operation id rejected
+ok 83 - conflicting operation id rejected
+  ---
+  duration_ms: 0.374897
+  type: 'test'
+  ...
+# Subtest: different operation cannot kill a historical identity again
+ok 84 - different operation cannot kill a historical identity again
+  ---
+  duration_ms: 0.365493
+  type: 'test'
+  ...
+# Subtest: unallocated assets retained even after committed death and migration
+ok 85 - unallocated assets retained even after committed death and migration
+  ---
+  duration_ms: 0.518595
+  type: 'test'
+  ...
+# Subtest: reject stale revision
+ok 86 - reject stale revision
+  ---
+  duration_ms: 0.245421
+  type: 'test'
+  ...
+# Subtest: reject invalid cause
+ok 87 - reject invalid cause
+  ---
+  duration_ms: 0.293564
+  type: 'test'
+  ...
+# Subtest: reject hero
+ok 88 - reject hero
+  ---
+  duration_ms: 0.358682
+  type: 'test'
+  ...
+# Subtest: reject missing
+ok 89 - reject missing
+  ---
+  duration_ms: 0.443331
+  type: 'test'
+  ...
+# Subtest: missing dependencies fail closed in both campaign modes
+ok 90 - missing dependencies fail closed in both campaign modes
+  ---
+  duration_ms: 0.239192
+  type: 'test'
+  ...
+# Subtest: rollback throw after mutation
+ok 91 - rollback throw after mutation
+  ---
+  duration_ms: 0.255557
+  type: 'test'
+  ...
+# Subtest: rollback false result
+ok 92 - rollback false result
+  ---
+  duration_ms: 0.166271
+  type: 'test'
+  ...
+# Subtest: rollback missing death event
+ok 93 - rollback missing death event
+  ---
+  duration_ms: 0.222296
+  type: 'test'
+  ...
+# Subtest: rollback invalid transition
+ok 94 - rollback invalid transition
+  ---
+  duration_ms: 0.172771
+  type: 'test'
+  ...
+# Subtest: rollback invalid state
+ok 95 - rollback invalid state
+  ---
+  duration_ms: 0.178611
+  type: 'test'
+  ...
+# Subtest: forged or duplicated receipt is rejected
+ok 96 - forged or duplicated receipt is rejected
+  ---
+  duration_ms: 0.605496
+  type: 'test'
+  ...
+# Subtest: second distinct death preserves first archive and chronological receipts
+ok 97 - second distinct death preserves first archive and chronological receipts
+  ---
+  duration_ms: 1.702626
+  type: 'test'
+  ...
+# Subtest: receipt includes only defined command fields
+ok 98 - receipt includes only defined command fields
+  ---
+  duration_ms: 0.795864
+  type: 'test'
+  ...
+# Subtest: cross-receipt duplicate event id is rejected
+ok 99 - cross-receipt duplicate event id is rejected
+  ---
+  duration_ms: 2.293239
+  type: 'test'
+  ...
+# Subtest: replay rejected: journal row absent
+ok 100 - replay rejected: journal row absent
+  ---
+  duration_ms: 0.29767
+  type: 'test'
+  ...
+# Subtest: replay rejected: journal cause altered
+ok 101 - replay rejected: journal cause altered
+  ---
+  duration_ms: 0.325122
+  type: 'test'
+  ...
+# Subtest: replay rejected: transaction missing
+ok 102 - replay rejected: transaction missing
+  ---
+  duration_ms: 0.187614
+  type: 'test'
+  ...
+# Subtest: replay rejected: transaction wrong campaign
+ok 103 - replay rejected: transaction wrong campaign
+  ---
+  duration_ms: 0.180954
+  type: 'test'
+  ...
+# Subtest: no final archive from successful death without complete outcomes
+ok 104 - no final archive from successful death without complete outcomes
+  ---
+  duration_ms: 0.526827
+  type: 'test'
+  ...
+# Subtest: 120 committed pending estates are separate from the demographic budget without any asset movement
+ok 105 - 120 committed pending estates are separate from the demographic budget without any asset movement
+  ---
+  duration_ms: 22.118356
+  type: 'test'
+  ...
+# Subtest: pending case fails closed: no case
+ok 106 - pending case fails closed: no case
+  ---
+  duration_ms: 0.61468
+  type: 'test'
+  ...
+# Subtest: pending case fails closed: wrong owner
+ok 107 - pending case fails closed: wrong owner
+  ---
+  duration_ms: 0.288747
+  type: 'test'
+  ...
+# Subtest: pending case fails closed: foreign campaign
+ok 108 - pending case fails closed: foreign campaign
+  ---
+  duration_ms: 0.262136
+  type: 'test'
+  ...
+# Subtest: pending case fails closed: future revision
+ok 109 - pending case fails closed: future revision
+  ---
+  duration_ms: 0.313615
+  type: 'test'
+  ...
+# Subtest: pending case fails closed: closed case
+ok 110 - pending case fails closed: closed case
+  ---
+  duration_ms: 0.369388
+  type: 'test'
+  ...
+# Subtest: pending case fails closed: pending family
+ok 111 - pending case fails closed: pending family
+  ---
+  duration_ms: 0.175305
+  type: 'test'
+  ...
+# Subtest: pending case fails closed: pending household
+ok 112 - pending case fails closed: pending household
+  ---
+  duration_ms: 0.251771
+  type: 'test'
+  ...
+# Subtest: pending case fails closed: uncommitted transaction
+ok 113 - pending case fails closed: uncommitted transaction
+  ---
+  duration_ms: 0.351051
+  type: 'test'
+  ...
+# Subtest: pending case fails closed: missing journal event
+ok 114 - pending case fails closed: missing journal event
+  ---
+  duration_ms: 0.500387
+  type: 'test'
+  ...
+# Subtest: pending case fails closed: residual empty household
+ok 115 - pending case fails closed: residual empty household
+  ---
+  duration_ms: 0.430211
+  type: 'test'
+  ...
+# Subtest: case identifiers cannot be shared by different deceased owners
+ok 116 - case identifiers cannot be shared by different deceased owners
+  ---
+  duration_ms: 0.686849
+  type: 'test'
+  ...
+# Subtest: policy cannot be supplied by JSON or a bare callback
+ok 117 - policy cannot be supplied by JSON or a bare callback
+  ---
+  duration_ms: 0.156637
+  type: 'test'
+  ...
+1..117
+# tests 117
+# suites 0
+# pass 117
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 248.195963

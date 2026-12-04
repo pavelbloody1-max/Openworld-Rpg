@@ -16,3 +16,13 @@ for(const [name,mutate] of Object.entries({'missing':s=>s.npcs.shift(),'resurrec
 test('policy does not share mutable archive references',()=>{const {state,archive,authority}=fixture(2);const p=legacyArchivePolicy(archive,{authority});archive.records[0].npc.age=91;assert.equal(p.canBirth(state,'new',0),true);});
 test('archive JSON restoration preserves decisions',()=>{const {state,archive,authority}=fixture();const p=legacyArchivePolicy(JSON.parse(JSON.stringify(archive)),{authority});assert.equal(p.canBirth(state,'new',0),true);});
 test('invalid limits and reservations are rejected',()=>{const {state,archive,authority}=fixture(0);const p=legacyArchivePolicy(archive,{authority});assert.throws(()=>p.canBirth(state,'new',-1));assert.throws(()=>p.populationBudget(state,Infinity));});
+test('policy snapshots canonical archive order and version, even if caller mutates source',()=>{
+  const {state,archive,authority,transactions}=fixture(2);
+  const policy=legacyArchivePolicy(archive,{authority});
+  const reordered={...state,npcs:[...state.npcs].reverse()};
+  assert.throws(()=>policy.populationCounts(reordered),/order/);
+  archive.order.reverse();archive.version=1;
+  assert.throws(()=>policy.populationCounts(reordered),/order/);
+  assert.deepEqual(policy.populationCounts(state),{active:1,living:1,pending:0,archived:2});
+  transactions.clear();assert.throws(()=>policy.populationCounts(state),/proof/);
+});
