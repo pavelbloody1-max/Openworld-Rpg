@@ -49,3 +49,19 @@ Sizes as experiment 1 (same expanded and GZIP lengths); 500k payload SHA b0f7e51
 243248950 bytes (231.98 MiB), 60 segments, 120000 synthetic records. Separate writer/reader disk workers, matching data and manifest SHA 4d4ecc4c87e0bbd333cacebcaa85d056b7ff9e9e80340a8e5021b173caed4de7. Write 3058.44 ms, peak 158.32 MiB; read 1464.97 ms, peak 178.90 MiB. No full-world materialization, compression, real IndexedDB or fsync/power-loss claim. Not comparable directly with monolithic full-object import. This exceeds 128 MiB without changing the v6 limit.
  
 Commands: node --expose-gc tests/persistence-import-profile.mjs; node --expose-gc tests/persistence-scale.mjs; node --expose-gc tests/persistence-segment-scale.mjs. See script flags for individual sizes. Real 100/300/500-year CI supplied but not executed. Actual world/combined memory, platform storage cost, large multi-campaign cursor and journal read benchmarks remain pending.
+
+
+## Stage 3 native Node repeat (not game years)
+
+Node 22.16.0 Linux x64, AMD EPYC 9V74, 4 GiB cgroup. tests/persistence-repeat-profile.mjs: 500000 identical synthetic records, original archive.js and reproduced legacy envelope/digest, game validators excluded equally; fresh child per mode, maxRSS cumulative, time excludes final verification. Before/after memory snapshots include RSS/heap/external/ArrayBuffer. All rows same canonical payload SHA b0f7e517daa4b66ada06d2375ae4409896b63b1605e6bbc9427cf58aef32e706 and GZIP bytes 6143282.
+|Mode|First repeat RSS MiB|First repeat ms|Final repeat RSS MiB|Final repeat ms|
+|---|---:|---:|---:|---:|
+|Export legacy|1233.70|1740.05|1234.85|1876.44|
+|Export gzip-optimized|788.86|1580.18|790.27|1426.62|
+|Export strict|612.41|3263.13|614.49|3435.20|
+|Import legacy|1191.30|2043.52|1188.10|1857.34|
+|Import strict|763.58|2880.50|763.89|3314.88|
+
+Segmented disk repeat, tests/persistence-segment-scale.mjs: 120000 records, 60 segments, 243248950 bytes, manifest SHA 4d4ecc4c87e0bbd333cacebcaa85d056b7ff9e9e80340a8e5021b173caed4de7 matched prior and separate reader. Write 138.01 MiB/2207.29 ms, read 197.93 MiB/1343.98 ms (prior RSS 158.32/178.90). No causal claim on variation; not IndexedDB. No new real game phase measurements or mobile performance. WebCrypto still needs contiguous input, not full streaming SHA.
+
+Policy: no automatic memory threshold from compressed bytes or deviceMemory. Explicit export legacy/gzip-optimized/strict and import legacy/strict; patch defaults legacy to preserve compatibility, selector recommends explicit strict import and legacy export, user/host may select constrained profile only after validation. Strict may reject legacy-accepted unusual keys, never silently retry after validation failure. Segment storage is experimental physical backend, not replacement global archive format. Cache bound counts encoded bytes, not JS heap. No actual cursor/metadata/index memory measurement.

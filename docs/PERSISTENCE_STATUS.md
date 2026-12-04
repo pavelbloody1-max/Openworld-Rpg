@@ -1,6 +1,6 @@
 # 05 — Infinite Worlds | Persistence & Performance
 
-Status: IN DEVELOPMENT — independent transport and experimental storage tested; integration gates open.
+Status: TESTING — isolated durability/transport validated; real platform and integration gates open.
 Branch: feature/061-persistence
 Base: c0f1f8e7b0c9b057b6e84b0e8581d712e7194195
 Last verified HEAD before this status document: 5c79b24b322ce659dd7c7971e676c8d8a338414e. The commit containing this document is verified externally; it cannot embed its own SHA.
@@ -41,3 +41,16 @@ Pending: full source tree and existing 97 tests, optimized import profiling and 
 - Explicit migration runner, test-only fault backend, experimental separate IndexedDB backend and cursor metadata prototype. No production DB changes.
 - PERSISTENCE_INTEGRATION.patch: proposal only, exact original source context; strict transport opt-in, fatal plain UTF-8 and cursor list proposed. Native git apply and full regression pending. Production UI/API errors need localization.
 - Remaining gates: full original 97 tests, central CI real archive cross-read and seed 42 100/300/500 interrupted continuation, actual browser/physical Android, actual old saves, real transaction/quota/interruption and platform storage measurements, approved per-component adapters, streaming history validation, non-destructive recovery, metadata/index/cache/backup policies, secrets beyond denylist, orphan cleanup and migration plan. No freeze.
+
+
+## Stage 3 — durable storage validation (2026-12-04)
+
+Status: TESTING; NOT FROZEN. Starting HEAD 30c3aec2e559d3bbb2a1230eee8415f1a89a849b. Verified code checkpoint da7f020542c5e01b4a25f414f08e2314b1f151a3. Final documentation/patch commit verified separately.
+- Initial exact four-file suite 41/41; durable additions 17; controlled patch transport 3; final combined 61/61, no failures or skips. Original archive.test.mjs separately 5/5 native Node. Node 22.16.0.
+- Experimental DB v2 staging, conservative cleanup, pins, metadata, receipts, revision-bound index, bounded encoded LRU and read-only recovery preview implemented. No production DB upgrade or schema change.
+- Real browser command attempted with Chromium/Playwright: localhost navigation blocked by administrator (ERR_BLOCKED_BY_ADMINISTRATOR). No real IndexedDB assertion executed. New browser-durable scenario prepared, syntax checked only. Controlled model cannot establish actual transaction scheduling, quotas or crash durability.
+- Original save.js exact blob e11165a2e053e73dadb2dbd96e1d4b7a6b9fd491; old and updated patch checked/applied/reversed in temporary checkout. Three native GZIP cross-read tests with controlled validators, not the actual engine.
+- Restricted V8 attempt using verified original 30 game modules and 6 test files and previous stage-2 patch: 86 PASS, 5 FAIL, 1 SKIP of 92. Missing URL/diagnostic context/CompressionStream; these are not npm test results. 100-year family/succession loops reached diagnostic or compression errors, not complete verified round trips. No new verified 100/300/500-year scenario. Full source tree not available to native Node in this environment; GitHub connector can inspect original archive, no complete native checkout. Existing 97-regression gate, persistence-integration.test.mjs and persistence-world-scale.mjs still required. No central CI run initiated. No real historical save found (three v0.1 source archives inspected, not save fixtures).
+- Repeated 500k synthetic transport in separate processes; segmented disk experiment repeated in separate processes. See benchmarks, not Android or real game.
+- All code within persistence namespace, no merge, force push, global format increase or protected changes. Execution Guard plugin unavailable; manual checks and Git blob equality. Local verified files transferred through user's native Library to connector.
+- Outstanding: real IndexedDB upgrade/transaction/cleanup/quotas/reopen, real cross-component validation and snapshot authority, full game regression and scale, original historical saves, actual Android RAM/performance, permanent technical index and standalone backup, production recovery integration and retention/compaction policy. No automatic deletion of committed history or unresolved stages.
