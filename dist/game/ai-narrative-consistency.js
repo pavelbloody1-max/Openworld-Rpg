@@ -93,8 +93,7 @@ export async function runMultiSpeakerTurn(input,deps,options={}){
       const operations=[];
       for(const [i,view] of views.entries()){
         if(meta.signal.aborted)throw Object.assign(Error('Scene cancelled'),{code:'cancelled'});
-        const request=buildScopedRequest(input,view,options);
-        request.messages[0].content=request.messages[0].content.replace('Generate only dialogue operations for the designated audience NPC.','Generate dialogue operations and optional knowledge proposals for the designated audience NPC. A knowledge proposal must target another participating NPC, depend on your earlier dialogue and quote its exact spoken words. No disclosure is confirmed before commit.');
+        const request=buildScopedRequest(input,view,{...options,multiSpeaker:true});
         require(new TextEncoder().encode(JSON.stringify(request)).length<=(options.maxBytes??24000),'Scene request budget exceeded');
         const p=validateSceneProposal(await deps.provider(request,meta),input,new Set([view.audience]),allowed);
         const ids=new Map(p.operations.map((o,j)=>[o.id,`speaker-${i+1}-op-${j+1}`]));

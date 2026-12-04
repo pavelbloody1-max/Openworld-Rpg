@@ -34,7 +34,7 @@ export function toRegistryCandidate(data,policy={}){
 export function fromRegistryView(view,{alive,location,profilePolicy={}}={}){
   require(obj(view)&&isRegistryId(view.id)&&obj(view.profile)&&typeof alive==='boolean'&&isRegistryId(location),'INCOMPATIBLE_VIEW');
   require(view.locationId===undefined||view.locationId===location,'LOCATION_CONFLICT');
-  const result={id:view.id,name:view.profile.name,alive,location};require(text(result.name,200),'INCOMPATIBLE_NAME');
+  const result={id:view.id,name:view.profile.name,alive,location};require(text(result.name,400),'INCOMPATIBLE_NAME');
   for(const [key,value] of Object.entries(view.profile)){
     if(key==='name')continue;
     if(lists.has(key)){require(Array.isArray(value)&&value.length<=12&&Array.from(value).every(v=>text(v,500)),'INCOMPATIBLE_LIST');result[key]=structuredClone(value);continue}

@@ -14,7 +14,7 @@ function context(c){
   id(c.turnId);permanentId(c.heroId);check(Number.isSafeInteger(c.revision)&&c.revision>=0&&c.revision<Number.MAX_SAFE_INTEGER,'Invalid revision');if(c.time!==undefined)check(Number.isSafeInteger(c.time)&&c.time>=0,'Invalid time');str(c.action,6000);permanentId(c.scene.place);
   for(const a of [c.laws,c.facts])list(a,100).forEach(x=>str(x,3000));
   const people=list(c.people,100);const ids=new Set();
-  for(const p of people){permanentId(p.id);str(p.name,200);permanentId(p.location);check(typeof p.alive==='boolean'&&!ids.has(p.id)&&!p.id.startsWith('tmp:')&&p.id!==c.heroId,'Invalid person');ids.add(p.id)}
+  for(const p of people){permanentId(p.id);str(p.name,400);permanentId(p.location);check(typeof p.alive==='boolean'&&!ids.has(p.id)&&!p.id.startsWith('tmp:')&&p.id!==c.heroId,'Invalid person');ids.add(p.id)}
   return c;
 }
 const profileFields=['appearance','race','profession','occupation','personality','biography','motivation','goals','speech','status','gender','age','role','significance','socialPosition','temperament','culture','beliefs','fears','preferences'];
