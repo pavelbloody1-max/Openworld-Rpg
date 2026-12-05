@@ -90,3 +90,8 @@ Test references: C=tests/persistence-compression.test.mjs; I=tests/persistence-i
 Counts: VERIFIED 36; PARTIAL 29; INTEGRATION REQUIRED 13; NOT TESTED 1; ANDROID REQUIRED 1.
 
 Stage 3 references: D3=tests/persistence-durable.test.mjs (17 tests with controlled IndexedDB, not actual browser); PT=tests/persistence-patch-transport.test.mjs (3 real Node stream cross-read with controlled game validator); RP=tests/persistence-repeat-profile.mjs; B3=tests/persistence-browser-durable.mjs (prepared, syntax checked, not executed). Final combined 61/61, original archive.test.mjs separately 5/5 native Node. Original B attempted, blocked at localhost navigation. Restricted V8 attempt 86 PASS/5 FAIL/1 SKIP, previous patch; not full native regressions. All original historical saves and actual 100/300/500-year complete round trips unverified.
+
+
+## Cycle 4 evidence supplement
+
+No promotion of physical storage coverage: real IndexedDB browser test blocked at navigation; no revisions/hashes obtained from actual browser. Previous 61/61 and archive 5/5 not rerun. Targeted Node suite 25/25 (17 durability incl. updated required context fixture plus 8 migration scope tests). Migration scope tests add conflicts for source/array order/asOf/actorMap/sourceRevision, immutable capture, concurrent divergent attempts, exact retry after reopen, prior manifest/pin preservation, legacy v1/unknown reconciliation, pending scope and 4 MiB receipt limit. Rows 41–48, 64–70 remain subject to prior platform/owner limitations. V8 exact NPC Memory and actual persistence modules with controlled Map storage reproduced 6->9->12 old and 6->9->9->9 corrected, hashes and revision unchanged after rejection. No whole-engine/Android/real storage advancement. Counts unchanged.

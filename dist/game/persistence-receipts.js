@@ -6,11 +6,29 @@ const copy=x=>JSON.parse(new TextDecoder().decode(canonicalPersistenceBytes(x,{m
 function sorted(x){if(Array.isArray(x))return x.map(sorted);if(x&&typeof x==='object')return Object.fromEntries(Object.keys(x).sort().map(k=>[k,sorted(x[k])]));return x;}
 const fingerprint=x=>hex(canonicalPersistenceBytes(sorted(copy(x)),{maxBytes:4*1024*1024}));
 const equal=(a,b)=>JSON.stringify(sorted(a))===JSON.stringify(sorted(b));
-export async function migrationIdentity(campaignId,version,source){
+// A scope names the authoritative source snapshot and owner, not its contents.
+// A different fingerprint within that scope is a conflict, never a new prefix.
+const memoryId=x=>typeof x==='string'&&x.length>0&&[...x].length<=160&&/^[\p{L}\p{N}_.:@-]+$/u.test(x);
+function freeze(x){if(x&&typeof x==='object'){for(const value of Object.values(x))freeze(value);Object.freeze(x);}return x;}
+function captureMigration(campaignId,version,source,context){
   if(!id(campaignId)||!Number.isSafeInteger(version)||version<1)throw Error('invalid migration identity');
-  if(!source||typeof source.owner!=='string'||!source.owner||!Array.isArray(source.memories)||!Array.isArray(source.knowledge)||Object.keys(source).some(k=>!['owner','memories','knowledge'].includes(k)))throw Error('invalid legacy source');
-  const sourceSha256=await fingerprint(source),key=await fingerprint({version,sourceSha256});
-  return {campaignId,version,sourceSha256,prefix:'memory-'+key,transactionId:'migration-'+key};
+  // Capture and validate synchronously before any digest or caller callback awaits.
+  const data=copy({source,context});const raw=data.source,ctx=data.context;
+  if(!raw||!memoryId(raw.owner)||!Array.isArray(raw.memories)||!Array.isArray(raw.knowledge)||Object.keys(raw).some(k=>!['owner','memories','knowledge'].includes(k)))throw Error('invalid legacy source');
+  if(!ctx||typeof ctx!=='object'||Array.isArray(ctx)||Object.keys(ctx).some(k=>!['sourceCampaignId','sourceSnapshotId','sourceRevision','asOf','actorMap'].includes(k))||!id(ctx.sourceCampaignId)||!id(ctx.sourceSnapshotId)||!rev(ctx.sourceRevision)||!rev(ctx.asOf)||!ctx.actorMap||typeof ctx.actorMap!=='object'||Array.isArray(ctx.actorMap))throw Error('invalid migration context');
+  for(const [actor,target] of Object.entries(ctx.actorMap))if(!memoryId(actor)||(target!==null&&!memoryId(target)))throw Error('invalid actor mapping');
+  for(const row of raw.memories){if(!row||typeof row!=='object'||Array.isArray(row))throw Error('invalid legacy memory');if(row.actorId!=null&&(!memoryId(row.actorId)||!Object.hasOwn(ctx.actorMap,row.actorId)))throw Error('missing actor mapping');}
+  return freeze(data);
+}
+async function identifyMigration(campaignId,version,{source,context}){
+  const {sourceCampaignId,sourceSnapshotId,sourceRevision,asOf,actorMap}=context;
+  const scope={campaignId,sourceCampaignId,sourceSnapshotId,version,owner:source.owner};
+  const scopeKey=await fingerprint(scope),sourceSha256=await fingerprint(source);
+  const batchFingerprint=await fingerprint({scopeKey,sourceRevision,sourceSha256,asOf,actorMap});
+  return freeze({...scope,sourceRevision,scopeKey,sourceSha256,asOf,actorMap,fingerprint:batchFingerprint,prefix:'memory-'+scopeKey,transactionId:'migration-scope-'+scopeKey});
+}
+export async function migrationIdentity(campaignId,version,source,context){
+  return identifyMigration(campaignId,version,captureMigration(campaignId,version,source,context));
 }
 async function recordAt(store,campaignId,transactionId,name){
   const status=await store.lookupStatus(campaignId,transactionId);
@@ -20,15 +38,22 @@ async function recordAt(store,campaignId,transactionId,name){
 }
 function bind(record,manifest){if(record.campaignId!==manifest.campaignId||record.transactionId!==manifest.transactionId||record.revision!==manifest.revision)throw Error('receipt binding mismatch');}
 function checkedComponents(components,name){if(!Array.isArray(components)||!components.length||components.some(c=>c.name===name))throw Error('invalid component set');return components;}
-// Caller supplies a trusted, complete frozen state from the owning coordinator.
-export async function saveMigrationBatch(store,{campaignId,version,source,expectedRevision,prepare}){
-  const batch=await migrationIdentity(campaignId,version,source),name='migration-receipt';
-  const lookup=async()=>{const prior=await recordAt(store,campaignId,batch.transactionId,name);if(!prior)return null;bind(prior.record,prior.manifest);if(!equal(prior.record.batch,batch)||prior.record.kind!=='memory-migration'||prior.record.version!==1||!Object.hasOwn(prior.record,'result'))throw Error('invalid migration receipt');return prior.record;};
+// The coordinator supplies a trusted, complete detached state and an authoritative
+// legacy reconciliation result. No prepare callback may mutate live gameplay state.
+export async function saveMigrationBatch(store,{campaignId,version,source,context,expectedRevision,prepare,legacyStatus}){
+  const captured=captureMigration(campaignId,version,source,context);
+  const batch=await identifyMigration(campaignId,version,captured),name='migration-receipt';
+  const lookup=async()=>{const prior=await recordAt(store,campaignId,batch.transactionId,name);if(!prior)return null;bind(prior.record,prior.manifest);if(prior.record.kind!=='memory-migration'||prior.record.version!==2||!Object.hasOwn(prior.record,'result'))throw Error('invalid migration receipt');if(!equal(prior.record.batch,batch))throw Error('migration scope conflict');return prior.record;};
   const previous=await lookup();if(previous)return previous;
-  if(!rev(expectedRevision)||typeof prepare!=='function')throw Error('invalid migration preparation');
-  const prepared=await prepare(Object.freeze({...batch}));const revision=expectedRevision+1;
-  const record=copy({kind:'memory-migration',version:1,campaignId,transactionId:batch.transactionId,revision,batch,result:prepared.result});
-  try{await store.save({campaignId,transactionId:batch.transactionId,expectedRevision,revision,components:[...checkedComponents(prepared.components,name),{name,version:1,segments:[record]}]});}
+  if(!rev(expectedRevision)||typeof prepare!=='function'||typeof legacyStatus!=='function')throw Error('trusted migration preparation and reconciliation required');
+  // v1 receipt keyed by content only: exact old entries lack scope/asOf/actorMap.
+  // They cannot be silently promoted to v2 or used to authorize another import.
+  const oldKey=await fingerprint({version,sourceSha256:batch.sourceSha256});
+  const old=await store.lookupStatus(campaignId,'migration-'+oldKey);
+  if(old.status!=='absent'||await legacyStatus(batch)!=='absent')throw Error('legacy migration outcome unknown');
+  const prepared=await prepare(batch,captured.source);const revision=expectedRevision+1;
+  const record=copy({kind:'memory-migration',version:2,campaignId,transactionId:batch.transactionId,revision,batch,result:prepared.result});
+  try{await store.save({campaignId,transactionId:batch.transactionId,expectedRevision,revision,components:[...checkedComponents(prepared.components,name),{name,version:2,segments:[record]}]});}
   catch(error){const recovered=await lookup();if(recovered)return recovered;throw error;}
   const confirmed=await lookup();if(!confirmed)throw Error('migration outcome unknown');return confirmed;
 }

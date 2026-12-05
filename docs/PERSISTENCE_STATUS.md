@@ -1,6 +1,6 @@
 # 05 — Infinite Worlds | Persistence & Performance
 
-Status: TESTING — isolated durability/transport validated; real platform and integration gates open.
+Status: TESTING — ENVIRONMENT BLOCKED (Cycle 4 scoped migration correction; actual IndexedDB unavailable).
 Branch: feature/061-persistence
 Base: c0f1f8e7b0c9b057b6e84b0e8581d712e7194195
 Last verified HEAD before this status document: 5c79b24b322ce659dd7c7971e676c8d8a338414e. The commit containing this document is verified externally; it cannot embed its own SHA.
@@ -54,3 +54,12 @@ Status: TESTING; NOT FROZEN. Starting HEAD 30c3aec2e559d3bbb2a1230eee8415f1a89a8
 - Repeated 500k synthetic transport in separate processes; segmented disk experiment repeated in separate processes. See benchmarks, not Android or real game.
 - All code within persistence namespace, no merge, force push, global format increase or protected changes. Execution Guard plugin unavailable; manual checks and Git blob equality. Local verified files transferred through user's native Library to connector.
 - Outstanding: real IndexedDB upgrade/transaction/cleanup/quotas/reopen, real cross-component validation and snapshot authority, full game regression and scale, original historical saves, actual Android RAM/performance, permanent technical index and standalone backup, production recovery integration and retention/compaction policy. No automatic deletion of committed history or unresolved stages.
+
+
+## Cycle 4 — scoped migration receipt correction (2026-12-05)
+
+Status: TESTING — ENVIRONMENT BLOCKED. Starting HEAD e0bbaf6d654b11e1d2e4b7a6c0abef47a2829ffd. Browser attempt on exact unchanged test d9ef147eab48b40450c4e152a9f4c037bae6b567, Chromium 144.0.7559.96, Node 22.16.0, Playwright core 1.57.0-beta-1764944708000, Debian 13: local HTTP 200; page.goto ERR_BLOCKED_BY_ADMINISTRATOR, exit 1. Managed URLBlocklist ["*"], no allowlist. Zero actual IndexedDB assertions; no policy bypass. No new RSS benchmark or central CI. Original 97, real long-term restoration and physical Android remain open.
+Defect: old migration prefix/transactionId derived from content hash alone; changed source yielded new prefix, asOf/actorMap not bound. New experimental receipt v2 separates stable source scope and full fingerprint; same scope + changed content/order/asOf/mapping/sourceRevision fails closed before prepare. Old v1 receipts require trusted reconciliation; exact old content-key receipts block automatic migration. New context required; no production wiring.
+Node native targeted regression: 17/17 original durability tests after adapting migration fixture to required context (assertions preserved), plus 8/8 new migration-scope tests = 25/25 PASS, no skips. Controlled IndexedDB model only. 4 MiB limit unchanged. Earlier 61/61 and 5/5 not rerun or attributed to this checkpoint.
+Additional exact-source V8 check: NPC Memory 9299c5e3195311f87406a6600f440188079357a9 (blob 1e702e2eb5afd2b7ec6251687bcb1d7b1630a406), original persistence-receipts blob af45fb1a411b5d30186f8a972ee45443c0deec3b, new blob 7e504985bc258420184b57d45987a56c32637a8a, actual serializer/storage, SHA/UTF-8 shims, controlled Map backend. Old counts 6->9->12; new 6->9->9->9 after exact retry/reopen and changed source/asOf/actorMap conflicts. Prepare once; current revision 1. Initial previous manifest 1eb1cd7654ad73bc43a38746d85af816feee8cdc64f1ec6f3b64530f0b583cd6 preserved and verified. Current manifest before/after 8d13af345987b3fa14d7ae87f366c12d93faf5bf723edb62d3b52db0309b2b3f. Memory SHA-256 before/after c581eb4ff7653dcedf3f9d72c69545bc02df755fd9775bad1457ef7f440e029e. This is not browser IndexedDB, native process restart or production integration.
+No protected files changed. See migration/contract for mandatory host provenance and v1 reconciliation. Status remains TESTING, not frozen.
