@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: new native process restores verified journal then appends without reapplying earlier entries
+ok 1 - new native process restores verified journal then appends without reapplying earlier entries
+  ---
+  duration_ms: 62.7391
+  type: 'test'
+  ...
+# Subtest: reject tampered snapshot
+ok 2 - reject tampered snapshot
+  ---
+  duration_ms: 7.132459
+  type: 'test'
+  ...
+# Subtest: reject tampered journal or extra complete tail
+ok 3 - reject tampered journal or extra complete tail
+  ---
+  duration_ms: 6.398799
+  type: 'test'
+  ...
+# Subtest: reject partial last journal line
+ok 4 - reject partial last journal line
+  ---
+  duration_ms: 4.03387
+  type: 'test'
+  ...
+# Subtest: reject mismatched source/run configuration
+ok 5 - reject mismatched source/run configuration
+  ---
+  duration_ms: 4.409948
+  type: 'test'
+  ...
+# Subtest: reject repeated and skipped revisions before write
+ok 6 - reject repeated and skipped revisions before write
+  ---
+  duration_ms: 3.287968
+  type: 'test'
+  ...
+# Subtest: checkpoint rejects runner hash mismatch
+ok 7 - checkpoint rejects runner hash mismatch
+  ---
+  duration_ms: 3.915547
+  type: 'test'
+  ...
+# Subtest: no overwriting existing run or concurrent append
+ok 8 - no overwriting existing run or concurrent append
+  ---
+  duration_ms: 6.631302
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 184.31757
