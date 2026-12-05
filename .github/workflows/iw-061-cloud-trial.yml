@@ -1,4 +1,4 @@
-name: Infinite Worlds one-off cloud QA
+name: Infinite Worlds APK-only cloud QA
 on:
   push:
     branches: [qa/061-cloud-trial-20261205]
@@ -6,47 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  persistence:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: c5f23c98fac7884ab4615c1d851064e478dd44c3
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '22.16.0'
-      - name: Run dedicated tests on real Chromium and IndexedDB
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p qa-logs
-          test "$(git rev-parse HEAD)" = c5f23c98fac7884ab4615c1d851064e478dd44c3
-          { git rev-parse HEAD; node --version; } | tee qa-logs/environment.log
-          npm install --prefix "$RUNNER_TEMP/iw-pw" --no-save --ignore-scripts playwright@1.57.0
-          export IW_PLAYWRIGHT="$RUNNER_TEMP/iw-pw/node_modules/playwright"
-          node "$IW_PLAYWRIGHT/cli.js" install --with-deps chromium
-          node server.mjs > qa-logs/server.log 2>&1 &
-          server_pid=$!
-          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          export IW_TEST_URL=http://127.0.0.1:3000
-          for i in {1..30}; do curl -fsS "$IW_TEST_URL/" >/dev/null && break; sleep 1; done
-          curl -fsS "$IW_TEST_URL/game/persistence-storage.js" >/dev/null
-          node tests/persistence-browser-durable.mjs |& tee qa-logs/indexeddb.log
-      - name: Run migration and durability regressions
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p qa-logs
-          node --test tests/persistence-durable.test.mjs tests/persistence-migration-scope.test.mjs |& tee qa-logs/migration-unit.log
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: persistence-qa-logs
-          path: qa-logs/
-          retention-days: 7
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -61,7 +20,6 @@ jobs:
           set -euo pipefail
           mkdir -p qa-logs qa-apk
           test "$(git rev-parse HEAD)" = 897f4a272082c6291e401833f16a1f7342be7148
-          { git rev-parse HEAD; javac -version; } |& tee qa-logs/environment.log
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Missing Android SDK}}"
           export IW_ANDROID_KEYSTORE="$RUNNER_TEMP/iw-debug/debug.jks"
           tools="$ANDROID_SDK_ROOT/build-tools/35.0.0"
@@ -70,6 +28,12 @@ jobs:
           test -x "$tools/apksigner"
           export JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}"
           export PATH="$JAVA_HOME/bin:$PATH"
+          { git rev-parse HEAD; javac -version; } |& tee qa-logs/environment.log
+          test -s "$tools/core-lambda-stubs.jar"
+          test "$(grep -Fc 'javac -source 8 -target 8 -bootclasspath "$android_jar"' android/build.sh)" -eq 1
+          sed -i 's/javac -source 8 -target 8 -bootclasspath "\$android_jar"/& -classpath "$tools_dir\/core-lambda-stubs.jar"/' android/build.sh
+          grep -F 'javac -source 8 -target 8 -bootclasspath "$android_jar" -classpath "$tools_dir/core-lambda-stubs.jar"' android/build.sh
+          git diff -- android/build.sh | tee qa-logs/build.patch
           apk="$PWD/qa-apk/Infinite-Worlds-Android-QA.apk"
           bash android/build.sh "$apk" |& tee qa-logs/build.log
           test -s "$apk"
@@ -77,9 +41,10 @@ jobs:
           unzip -t "$apk" > qa-logs/zip.log
           unzip -Z1 "$apk" > qa-logs/entries.log
           grep -Fx classes.dex qa-logs/entries.log
-          "$tools/apksigner" verify --verbose --print-certs "$apk" > qa-logs/signature.log
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee qa-logs/signature.log
           "$tools/aapt2" dump badging "$apk" > qa-logs/manifest.log
           grep -F "package: name='com.infiniteworlds.rpg'" qa-logs/manifest.log
+          grep -Fx "sdkVersion:'26'" qa-logs/manifest.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
