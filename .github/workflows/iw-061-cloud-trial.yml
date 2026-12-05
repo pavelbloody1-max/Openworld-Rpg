@@ -44,7 +44,7 @@ jobs:
           "$tools/apksigner" verify --verbose --print-certs "$apk" | tee qa-logs/signature.log
           "$tools/aapt2" dump badging "$apk" > qa-logs/manifest.log
           grep -F "package: name='com.infiniteworlds.rpg'" qa-logs/manifest.log
-          grep -Fx "sdkVersion:'26'" qa-logs/manifest.log
+          grep -Fx "minSdkVersion:'26'" qa-logs/manifest.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
