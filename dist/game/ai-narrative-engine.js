@@ -1,3 +1,4 @@
+import {checkJournalInput,checkJournalCampaignId,measureJournalEntry,journalErrorCode} from './ai-narrative-journal.js';
 // Independent proposal boundary; no world mutations or persistence here.
 export const VERSION=1;
 const fail=message=>{throw new Error(message)};
@@ -78,6 +79,30 @@ export function validReceipt(receipt,c,proposal,matches,requireMatches=false){
     return true;
   }catch{return false}
 }
+// A staged coordinator prepares an exact receipt on isolated snapshots, then
+// publishes only the verified entry. Legacy fixture adapters receive the same
+// pure guard, but cannot prove they called it before their own side effects.
+async function commitWithJournal(envelope,deps){
+  const validatePreparedResult=receipt=>{
+    if(!validReceipt(receipt,envelope.input,envelope.proposal,envelope.matches,deps.candidateReview===true))return {ok:false,code:'invalid_receipt'};
+    try{return {ok:true,...measureJournalEntry({...envelope,result:receipt},{campaignId:deps.journalCampaignId})}}catch(e){return {ok:false,code:journalErrorCode(e)}}
+  };
+  if(typeof deps.prepareCommit==='function'){
+    let prepared;
+    try{prepared=await deps.prepareCommit(structuredClone(envelope))}catch{return {status:'rejected',code:'journal_prepare_failed'}}
+    if(prepared?.status==='rejected')return {status:'rejected'};
+    const verified=validatePreparedResult(prepared);
+    if(!verified.ok)return {status:'rejected',code:verified.code};
+    const entry=structuredClone({...envelope,result:prepared});
+    const receipt=await deps.commit(structuredClone(entry));
+    if(receipt?.status==='rejected')return receipt;
+    if(!validatePreparedResult(receipt).ok||canonical(receipt)!==canonical(entry.result))return {status:'unknown',code:'invalid_receipt'};
+    return receipt;
+  }
+  const receipt=await deps.commit(structuredClone(envelope),Object.freeze({validatePreparedResult}));
+  if(receipt?.status==='committed'&&!validatePreparedResult(receipt).ok)return {status:'unknown',code:'invalid_receipt'};
+  return receipt;
+}
 export async function runTurn(input,deps={},options={}){
   const turnId=input?.turnId;const result=(status,code)=>({status,turnId,code,events:[]});
   try{
@@ -90,6 +115,10 @@ export async function runTurn(input,deps={},options={}){
       if(canonical(prior.input)!==canonical(c))return result('error','conflicting_replay');
       try{const p=validate(prior.proposal);check(validReceipt(prior.result,c,p,prior.matches,deps.candidateReview===true),'Invalid persisted receipt');return structuredClone(prior.result)}catch{return result('error','invalid_persisted_receipt')}
     }
+    // Check only new turns: a durable historical receipt must remain replayable
+    // even if its original snapshot exceeds the new preliminary reserve.
+    try{checkJournalInput(c);if(deps.journalCampaignId!==undefined)checkJournalCampaignId(deps.journalCampaignId)}catch(e){return result('error',journalErrorCode(e))}
+    if(deps.journalCampaignId!==undefined&&typeof deps.prepareCommit!=='function')return result('error','missing_journal_prepare');
     const request=buildRequest(c,options);const ms=options.timeoutMs??30000,maxAttempts=options.maxAttempts??1;check(Number.isInteger(ms)&&ms>0&&ms<=90000&&Number.isInteger(maxAttempts)&&maxAttempts>=1&&maxAttempts<=3,'Invalid request limits');
     let raw;
     for(let attempt=1;attempt<=maxAttempts;attempt++){
@@ -98,9 +127,14 @@ export async function runTurn(input,deps={},options={}){
       catch(e){const code=['timeout','unavailable','rate_limit','http_error','invalid_response','oversize','configuration','cancelled'].includes(e?.code)?e.code:'model_error';if(attempt===maxAttempts||!['timeout','unavailable'].includes(code))return result('error',code)}finally{clearTimeout(timer)}
     }
     const proposal=validate(raw);if(proposal.clarification!==null)return {...result('clarification','clarification'),question:proposal.clarification};
-    // External adapter MUST compare revision, deduplicate, resolve IDs, validate semantics and commit atomically.
-    let receipt;try{receipt=await deps.commit(structuredClone({input:c,proposal}))}catch{return result('unknown','commit_outcome_unknown')}
-    if(receipt?.status==='rejected')return result('rejected','engine_rejected');
+    // Candidate/semantic checks are read-only and preserve the original input and proposal.
+    let envelope={input:c,proposal};
+    if(deps.prepareEnvelope){
+      try{const prepared=await deps.prepareEnvelope(structuredClone(envelope));if(!prepared)return result('rejected','engine_rejected');keys(prepared,['input','proposal'],['matches']);check(canonical(prepared.input)===canonical(c)&&canonical(prepared.proposal)===canonical(proposal),'Changed envelope');envelope=structuredClone(prepared)}catch{return result('rejected','engine_rejected')}
+    }
+    // External coordinator MUST stage without publishing, check CAS and publish atomically.
+    let receipt;try{receipt=await commitWithJournal(envelope,deps)}catch{return result('unknown','commit_outcome_unknown')}
+    if(receipt?.status==='rejected')return result('rejected',['journal_oversize','invalid_journal_data','journal_prepare_failed','invalid_receipt'].includes(receipt.code)?receipt.code:'engine_rejected');
     if(!validReceipt(receipt,c,proposal))return result('unknown','invalid_receipt');
     return structuredClone(receipt);
   }catch{return result('error','invalid_input_or_model_response')}

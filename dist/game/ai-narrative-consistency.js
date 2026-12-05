@@ -1,4 +1,4 @@
-import {buildRequest,runTurn,validReceipt,validateProposal} from './ai-narrative-engine.js';
+import {buildRequest,runTurn,validateProposal} from './ai-narrative-engine.js';
 import {runScopedTurn,buildScopedRequest,snapshotAudience} from './ai-narrative-context.js';
 const require=(ok,msg)=>{if(!ok)throw Error(msg)};
 // Proposed adapters: the world, registry and memory systems remain authoritative.
@@ -18,7 +18,7 @@ export async function runValidatedTurn(input,deps,options={}){
   const failure=code=>({status:'error',turnId:input?.turnId,code,events:[]});
   if(!deps||typeof deps.findCandidate!=='function'||typeof deps.checkSemantics!=='function'||typeof deps.commit!=='function')return failure('missing_consistency_adapter');
   try{input=structuredClone(input);deps={...deps};options={...options};if(deps.view)deps.view=structuredClone(deps.view);}catch{return failure('invalid_input_or_model_response')}
-  const guardedCommit=async envelope=>{
+  const prepareEnvelope=async envelope=>{
     const matches=Object.create(null);
     // These are read-only advisory checks. The final adapter must recheck inside its transaction.
     try{
@@ -29,18 +29,16 @@ export async function runValidatedTurn(input,deps,options={}){
           const p=candidate.profile;
           require(p&&typeof p.id==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(p.id)&&!p.id.startsWith('tmp:')&&p.id!==envelope.input.heroId&&p.alive===true&&p.location===envelope.input.scene.place,'Unavailable candidate');
           matches[op.actor]={status:'existing',id:p.id};
-        }else return {status:'rejected'};
+        }else return null;
       }
       const existingIds=Object.values(matches).filter(m=>m.status==='existing').map(m=>m.id);
       require(new Set(existingIds).size===existingIds.length,'Conflicting identities');
       const verdict=await deps.checkSemantics(structuredClone({...envelope,matches}));
-      if(verdict?.status!=='approved')return {status:'rejected'};
-    }catch{return {status:'rejected'}}
-    const receipt=await deps.commit(structuredClone({...envelope,matches}));
-    if(receipt?.status==='committed'&&!validReceipt(receipt,envelope.input,envelope.proposal,matches,true))return {status:'unknown'};
-    return receipt;
+      if(verdict?.status!=='approved')return null;
+    }catch{return null}
+    return {...envelope,matches};
   };
-  const adapted={...deps,candidateReview:true,commit:guardedCommit};
+  const adapted={...deps,candidateReview:true,prepareEnvelope};
   return deps.view?runScopedTurn(input,adapted,options):runTurn(input,adapted,options);
 }
 
