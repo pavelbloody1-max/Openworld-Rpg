@@ -1,0 +1,40 @@
+name: Infinite Worlds native IndexedDB long snapshots
+on:
+  push:
+    branches: [qa/061-native-indexeddb-20261207]
+    paths: [.github/workflows/iw-long-indexeddb-qa.yml]
+permissions:
+  contents: read
+jobs:
+  native-storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Prepare pinned world and isolated storage prototype
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa-long-logs
+          bash .github/iw-long-storage/prepare.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/iw-long" |& tee qa-long-logs/preflight-and-campaign.log
+      - name: Load both complete snapshots through native Chromium IndexedDB
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/iw-long"
+          npm install --prefix "$root" --no-save --ignore-scripts playwright@1.57.0
+          "$root/node_modules/.bin/playwright" install --with-deps chromium --only-shell
+          timeout --kill-after=5s 240s node "$root/runner.mjs" |& tee qa-long-logs/indexeddb-results.log
+          test "$(grep -c 'Chromium native IndexedDB' qa-long-logs/indexeddb-results.log)" = 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: long-indexeddb-metrics-only
+          path: qa-long-logs/*.log
+          retention-days: 7

@@ -1,0 +1,98 @@
+--- a/dist/game/persistence-storage.js
++++ b/dist/game/persistence-storage.js
+@@ -32,22 +32,49 @@
+     for(let i=start;i<end;i++){signal?.throwIfAborted();const ref=c.segments[i],b=await backend.getChunk(m.campaignId,ref.sha256);signal?.throwIfAborted();
+       if(!(b instanceof Uint8Array)||b.byteLength!==ref.bytes||await hash(b)!==ref.sha256)throw Error('segment integrity');signal?.throwIfAborted();yield JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b));}
+   }
++  const supportsHistoryPrefixReuse=backend.supportsHistoryPrefixReuse===true&&typeof backend.beginStage==='function';
+   return {
++    supportsHistoryPrefixReuse,
+     async save(input,{signal}={}){
+       signal?.throwIfAborted();identity(input);if(!Array.isArray(input.components)||!input.components.length||input.components.length>maxSegments)throw Error('component list');
+       checkComponents(input.components);
+       const m={format:'iw-segment-experiment',version:1,campaignId:input.campaignId,transactionId:input.transactionId,expectedRevision:input.expectedRevision,revision:input.revision,components:[],totalBytes:0};
+-      const names=new Set();let count=0;
++      const names=new Set();let count=0,reuse=null,prefix=[];
++      // A caller supplies only a count and the expected base identity, never
++      // chunk hashes. Derive the contiguous v2 prefix from our verified head.
++      if(input.reuseHistoryPrefix!==undefined){
++        if(!supportsHistoryPrefixReuse)throw Error('history prefix reuse unavailable');
++        const {count,baseSha256}=input.reuseHistoryPrefix??{};
++        if(!Number.isSafeInteger(count)||count<1||count>maxSegments||!hashPattern.test(baseSha256??'')||m.expectedRevision===null||
++           !input.components.some(c=>c.name==='history'&&c.version===2))
++          throw Error('invalid history reuse request');
++        const existing=(await backend.getHead(m.campaignId))?.current;
++        if(!existing||existing.sha256!==baseSha256)throw Error('revision conflict');
++        const prior=await check(existing);
++        if(prior.campaignId!==m.campaignId||prior.revision!==m.expectedRevision)throw Error('revision conflict');
++        const history=prior.components.find(c=>c.name==='history'&&c.version===2);
++        // Keep the old tail out of this protocol: the append is responsible
++        // for its replacement (or sealing it and adding a new page).
++        if(!history||count>=history.segments.length)throw Error('invalid history reuse prefix');
++        prefix=history.segments.slice(0,count);
++        reuse={count,baseSha256};
++      }
+       const stage=backend.beginStage?await backend.beginStage(m.campaignId,m.transactionId):undefined;
+       try{
+       for(const c of input.components){if(!id(c.name)||names.has(c.name)||!Number.isSafeInteger(c.version)||c.version<1)throw Error('invalid component');names.add(c.name);
+         const descriptor={name:c.name,version:c.version,segments:[]};m.components.push(descriptor);
++        if(reuse&&c.name==='history'){
++          count+=prefix.length;
++          for(const ref of prefix){m.totalBytes+=ref.bytes;descriptor.segments.push(ref);}
++          if(count>maxSegments)throw Error('segment count limit');
++          if(m.totalBytes>maxTotalBytes)throw Error('total size limit');
++        }
+         for await(const value of c.segments){signal?.throwIfAborted();if(++count>maxSegments)throw Error('segment count limit');
+           const bytes=canonicalPersistenceBytes(value,{maxBytes:maxSegmentBytes,rejectCredentials:true,signal});m.totalBytes+=bytes.length;if(m.totalBytes>maxTotalBytes)throw Error('total size limit');
+           const sha256=await hash(bytes);signal?.throwIfAborted();await backend.putChunk(m.campaignId,sha256,bytes,stage);descriptor.segments.push({sha256,bytes:bytes.length});}}
+       const record={manifest:m,sha256:await hash(canonicalPersistenceBytes(m,{maxBytes:maxManifestBytes}))};signal?.throwIfAborted();
+       // Once commit begins cancellation cannot imply rollback; use lookup on uncertain acknowledgement.
+-      return await backend.commit(record,stage);
++      return await backend.commit(record,stage,reuse);
+       }finally{if(stage!==undefined)await backend.finishStage(m.campaignId,stage).catch(()=>{});}
+     },
+     async checkpoint(campaignId,{previous=false}={}){if(!id(campaignId))throw Error('invalid campaign');const h=await backend.getHead(campaignId),r=(previous?h?.previous:h?.current)??null;if(r){if((await check(r)).campaignId!==campaignId)throw Error('campaign mismatch');}return r;},
+@@ -86,6 +113,7 @@
+   async function getStage(stages,c,t){checkedId(c);checkedId(t);const stage=await request(stages.get([c,t]));if(!stage)throw Error('missing stage');return stage;}
+   return {
+     close:()=>db.close(),
++    supportsHistoryPrefixReuse:true,
+     beginStage:(campaignId,transactionId)=>transaction(['stages'],'readwrite',async({stages})=>{
+       checkedId(campaignId);checkedId(transactionId);if(await request(stages.count(range(campaignId)))>=stageLimit)throw Error('too many pending stages');
+       const token=crypto.randomUUID();await request(stages.add({transactionId,refs:[]}, [campaignId,token]));return token;
+@@ -128,11 +156,33 @@
+     getHead:campaignId=>transaction(['heads'],'readonly',({heads})=>request(heads.get(campaignId))),
+     lookup:(campaignId,txId)=>transaction(['receipts'],'readonly',({receipts})=>request(receipts.get([campaignId,txId]))),
+     operationStatus:(campaignId,transactionId)=>transaction(['receipts','stages'],'readonly',async({receipts,stages})=>{checkedId(campaignId);checkedId(transactionId);const receipt=await request(receipts.get([campaignId,transactionId]));if(receipt)return {status:'committed',receipt};const pending=await request(stages.getAll(range(campaignId),stageLimit+1));if(pending.length>stageLimit||pending.some(s=>!id(s?.transactionId)))throw Error('unknown stage inventory');return {status:pending.some(s=>s.transactionId===transactionId)?'pending':'absent'};}),
+-    commit:(record,token)=>transaction(['chunks','heads','receipts','stages','orphans','metadata'],'readwrite',async({chunks,heads,receipts,stages,orphans,metadata:meta})=>{
++    commit:(record,token,reuse=null)=>transaction(['chunks','heads','receipts','stages','orphans','metadata'],'readwrite',async({chunks,heads,receipts,stages,orphans,metadata:meta})=>{
+       const m=record.manifest,key=[m.campaignId,m.transactionId],stage=await getStage(stages,m.campaignId,token),refs=new Set(stage.refs);if(stage.transactionId!==m.transactionId)throw Error('stage transaction mismatch');
+       const receipt=await request(receipts.get(key));if(receipt&&receipt.sha256!==record.sha256)throw Error('transaction conflict');
+       const head=await request(heads.get(m.campaignId));if(!receipt&&(head?.current.manifest.revision??null)!==m.expectedRevision)throw Error('revision conflict');
+-      for(const c of m.components)for(const s of c.segments){if(!refs.has(s.sha256)||await request(chunks.getKey([m.campaignId,s.sha256]))===undefined)throw Error('missing staged chunk');await request(orphans.delete([m.campaignId,s.sha256]));}
++      let priorHistory=null;
++      if(reuse){
++        if(!head?.current||head.current.sha256!==reuse.baseSha256||head.current.manifest.campaignId!==m.campaignId||
++           head.current.manifest.revision!==m.expectedRevision)throw Error('revision conflict');
++        const nextHistory=m.components.find(c=>c.name==='history'&&c.version===2);
++        priorHistory=head.current.manifest.components.find(c=>c.name==='history'&&c.version===2);
++        if(!priorHistory||!nextHistory||!Number.isSafeInteger(reuse.count)||reuse.count<1||
++           reuse.count>=priorHistory.segments.length||reuse.count>=nextHistory.segments.length)
++          throw Error('invalid history reuse prefix');
++      }
++      for(const c of m.components)for(let i=0;i<c.segments.length;i++){
++        const s=c.segments[i],key=[m.campaignId,s.sha256];
++        if(priorHistory&&c.name==='history'&&i<reuse.count){
++          const prior=priorHistory.segments[i];
++          if(prior.sha256!==s.sha256||prior.bytes!==s.bytes||await request(chunks.getKey(key))===undefined)
++            throw Error('missing retained history page');
++          // Already reachable from the confirmed head. This transaction
++          // validates it and publishes the new head/receipt together.
++          continue;
++        }
++        if(!refs.has(s.sha256)||await request(chunks.getKey(key))===undefined)throw Error('missing staged chunk');
++        await request(orphans.delete(key));
++      }
+       if(!receipt){await request(heads.put({current:record,previous:head?.current??null},m.campaignId));await request(receipts.add(record,key));await request(meta.put(metadata(record),m.campaignId));}
+       await request(stages.delete([m.campaignId,token]));return receipt??record;
+     })
