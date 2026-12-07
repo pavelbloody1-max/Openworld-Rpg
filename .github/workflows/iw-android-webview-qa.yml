@@ -1,0 +1,67 @@
+name: Infinite Worlds Android WebView cold reopen
+on:
+  push:
+    branches: [qa/061-android-webview-storage-20261207]
+    paths: [.github/workflows/iw-android-webview-qa.yml]
+permissions:
+  contents: read
+jobs:
+  webview-storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Materialize both pinned worlds and offline QA payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg="$GITHUB_WORKSPACE/.github/iw-android-webview"
+          root="$RUNNER_TEMP/iw-long"
+          out="$RUNNER_TEMP/iw-native-logs"
+          mkdir -p "$pkg" "$out" "$root/android-source"
+          git diff --quiet 34caa1e9e89bdf29953cb13751488056b4636856 -- .github/iw-long-storage
+          bash .github/iw-long-storage/prepare.sh "$GITHUB_WORKSPACE" "$root" |& tee "$out/world-generation.txt"
+          git archive 897f4a272082c6291e401833f16a1f7342be7148 android dist/assets | tar -xf - -C "$root/android-source"
+          cp "$root/fixture/atomic-prototype.mjs" "$pkg/atomic-prototype.mjs"
+          ln -s "$root/fixture/dist" "$pkg/dist"
+          node "$pkg/journal-audit-check.mjs" "$root/input" |& tee "$out/audit-preflight.txt"
+          python3 "$pkg/stage-assets.py" "$root/android-source" "$root/fixture/dist" "$root/input" "$root/android-stage"
+      - name: Build offline QA app and run on disposable Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/iw-long"
+          out="$RUNNER_TEMP/iw-native-logs"
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK missing}}"
+          sysimage='system-images;android-35;google_apis;x86_64'
+          sdkmanager 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' "$sysimage" |& tee "$out/sdk.txt"
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          export IW_ANDROID_KEYSTORE="$root/qa-ephemeral.jks"
+          bash "$root/android-stage/android/build.sh" "$root/qa-only.apk" |& tee "$out/build.txt"
+          image="$ANDROID_SDK_ROOT/system-images/android-35/google_apis/x86_64"
+          cp "$image/source.properties" "$out/android-image.txt"
+          echo no | avdmanager create avd --name iw-webview-storage --package "$sysimage" --force
+          emulator -avd iw-webview-storage -port 5554 -accel on -gpu swiftshader_indirect -memory 3072 -no-window -no-audio -no-snapshot -no-boot-anim > "$out/emulator.txt" 2>&1 &
+          emu=$!
+          trap 'kill "$emu" 2>/dev/null || true' EXIT
+          export IW_QA_EMULATOR_SERIAL=emulator-5554
+          timeout 150s adb -s "$IW_QA_EMULATOR_SERIAL" wait-for-device
+          boot_deadline=$((SECONDS+240))
+          until [[ $(adb -s "$IW_QA_EMULATOR_SERIAL" shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; do (( SECONDS < boot_deadline )) || exit 1; sleep 2; done
+          adb -s "$IW_QA_EMULATOR_SERIAL" shell input keyevent KEYCODE_WAKEUP
+          adb -s "$IW_QA_EMULATOR_SERIAL" shell wm dismiss-keyguard
+          timeout --kill-after=5s 12m bash .github/iw-android-webview/run-emulator.sh "$root/qa-only.apk" "$out/run"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-webview-storage-QA-logs-only
+          path: ${{ runner.temp }}/iw-native-logs/**/*.txt
+          retention-days: 7
