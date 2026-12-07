@@ -23,7 +23,7 @@ jobs:
           set -euo pipefail
           mkdir -p qa-long-logs
           bash .github/iw-long-storage/prepare.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/iw-long" |& tee qa-long-logs/preflight-and-campaign.log
-      - name: Load both complete snapshots through native Chromium IndexedDB
+      - name: Reopen both complete snapshots in isolated native Chromium IndexedDB
         shell: bash
         run: |
           set -euo pipefail

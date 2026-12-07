@@ -36,7 +36,7 @@ export async function fingerprints({state,history,archive,data}){
  return {state:await sha(canonical(state)),history:historyHash,archive:await sha(canonical(archive)),authority:await sha(canonical(data))};
 }
 const native=()=>insist(isSecureContext&&typeof IDBFactory==='function'&&indexedDB instanceof IDBFactory&&crypto.subtle,'native IndexedDB unavailable');
-const dbName=year=>'iw-experimental-four-components-'+year;
+export const dbName=year=>'iw-segments-experiment-four-components-'+year;
 export async function populate(year){
  native();
  const {seed,checks}=await readSeed(location.origin,year);
