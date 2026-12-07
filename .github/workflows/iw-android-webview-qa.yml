@@ -1,3 +1,4 @@
+# Trigger only on an update to the existing isolated QA branch.
 name: Infinite Worlds Android WebView cold reopen
 on:
   push:
@@ -7,6 +8,7 @@ permissions:
   contents: read
 jobs:
   webview-storage:
+    if: ${{ !github.event.created }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
