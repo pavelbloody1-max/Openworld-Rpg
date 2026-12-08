@@ -1,4 +1,3 @@
-# Trigger only on an update to the existing isolated QA branch.
 name: Infinite Worlds Android WebView cold reopen
 on:
   push:
@@ -8,7 +7,7 @@ permissions:
   contents: read
 jobs:
   webview-storage:
-    if: ${{ !github.event.created }}
+    if: ${{ github.event.created == false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -19,6 +18,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.16.0'
+      - name: Verify Android SDK and emulator acceleration first
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/iw-native-logs"
+          mkdir -p "$out"
+          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
       - name: Materialize both pinned worlds and offline QA payload
         shell: bash
         run: |
@@ -40,12 +46,7 @@ jobs:
           set -euo pipefail
           root="$RUNNER_TEMP/iw-long"
           out="$RUNNER_TEMP/iw-native-logs"
-          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK missing}}"
           sysimage='system-images;android-35;google_apis;x86_64'
-          sdkmanager 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' "$sysimage" |& tee "$out/sdk.txt"
-          test -c /dev/kvm
-          sudo chgrp "$(id -gn)" /dev/kvm
-          sudo chmod g+rw /dev/kvm
           export IW_ANDROID_KEYSTORE="$root/qa-ephemeral.jks"
           bash "$root/android-stage/android/build.sh" "$root/qa-only.apk" |& tee "$out/build.txt"
           image="$ANDROID_SDK_ROOT/system-images/android-35/google_apis/x86_64"
