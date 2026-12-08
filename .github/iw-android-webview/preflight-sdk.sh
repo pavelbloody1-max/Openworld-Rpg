@@ -21,6 +21,16 @@ test -x "$ANDROID_SDK_ROOT/platform-tools/adb"
 test -x "$ANDROID_SDK_ROOT/emulator/emulator"
 test -x "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt2"
 test -r "$ANDROID_SDK_ROOT/platforms/android-35/android.jar"
+tools="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+java_platform="$ANDROID_SDK_ROOT/platforms/android-35/android.jar"
+lambda_stubs="$tools/core-lambda-stubs.jar"
+[[ -s $lambda_stubs && -r $lambda_stubs ]] || { echo "Android lambda stubs missing: $lambda_stubs" >&2; exit 1; }
+probe=$(mktemp -d)
+trap 'rm -rf "$probe"' EXIT
+printf '%s\n' 'final class LambdaProbe { Runnable callback() { return () -> {}; } }' > "$probe/LambdaProbe.java"
+javac -source 8 -target 8 -bootclasspath "$java_platform" -classpath "$lambda_stubs" -d "$probe" "$probe/LambdaProbe.java"
+test -s "$probe/LambdaProbe.class"
+echo 'PASS: Java 8 lambda compiled before world generation'
 "$ANDROID_SDK_ROOT/emulator/emulator" -accel-check
 printf '%s\n' "$bin" "$ANDROID_SDK_ROOT/platform-tools" "$ANDROID_SDK_ROOT/emulator" >> "${GITHUB_PATH:?}"
 printf 'ANDROID_SDK_ROOT=%s\n' "$ANDROID_SDK_ROOT" >> "${GITHUB_ENV:?}"

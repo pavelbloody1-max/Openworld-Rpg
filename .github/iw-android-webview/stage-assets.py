@@ -32,6 +32,12 @@ for r in reference:
             if not block: raise ValueError('incomplete journal')
             dst.write(block);need-=len(block)
 base=a.stage/'android'
+build=base/'build.sh'
+source=build.read_text()
+old='javac -source 8 -target 8 -bootclasspath "$android_jar" -d'
+if source.count(old)!=1:
+    raise ValueError('Pinned Android Java compiler invocation changed')
+build.write_text(source.replace(old,'javac -source 8 -target 8 -bootclasspath "$android_jar" -classpath "$tools_dir/core-lambda-stubs.jar" -d',1))
 manifest=base/'AndroidManifest.xml'
 def exact(s,old,new):
     if s.count(old)!=1: raise ValueError(f'Android shell has changed: {old}')
