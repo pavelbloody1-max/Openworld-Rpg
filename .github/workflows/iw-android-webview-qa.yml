@@ -25,6 +25,11 @@ jobs:
           out="$RUNNER_TEMP/iw-native-logs"
           mkdir -p "$out"
           timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
+      - name: Create and verify disposable virtual device
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/iw-android-webview/prepare-avd.sh |& tee "$RUNNER_TEMP/iw-native-logs/avd-preflight.txt"
       - name: Materialize both pinned worlds and offline QA payload
         shell: bash
         run: |
@@ -51,17 +56,7 @@ jobs:
           bash "$root/android-stage/android/build.sh" "$root/qa-only.apk" |& tee "$out/build.txt"
           image="$ANDROID_SDK_ROOT/system-images/android-35/google_apis/x86_64"
           cp "$image/source.properties" "$out/android-image.txt"
-          echo no | avdmanager create avd --name iw-webview-storage --package "$sysimage" --force
-          emulator -avd iw-webview-storage -port 5554 -accel on -gpu swiftshader_indirect -memory 3072 -no-window -no-audio -no-snapshot -no-boot-anim > "$out/emulator.txt" 2>&1 &
-          emu=$!
-          trap 'kill "$emu" 2>/dev/null || true' EXIT
-          export IW_QA_EMULATOR_SERIAL=emulator-5554
-          timeout 150s adb -s "$IW_QA_EMULATOR_SERIAL" wait-for-device
-          boot_deadline=$((SECONDS+240))
-          until [[ $(adb -s "$IW_QA_EMULATOR_SERIAL" shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; do (( SECONDS < boot_deadline )) || exit 1; sleep 2; done
-          adb -s "$IW_QA_EMULATOR_SERIAL" shell input keyevent KEYCODE_WAKEUP
-          adb -s "$IW_QA_EMULATOR_SERIAL" shell wm dismiss-keyguard
-          timeout --kill-after=5s 12m bash .github/iw-android-webview/run-emulator.sh "$root/qa-only.apk" "$out/run"
+          bash .github/iw-android-webview/boot-and-test.sh "$root/qa-only.apk" "$out"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
