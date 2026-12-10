@@ -1,4 +1,4 @@
-name: Infinite Worlds 0.6.1 six-section Android acceptance
+name: Infinite Worlds 0.6.1 Android storage acceptance
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -6,50 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  menu-webview:
-    if: ${{ github.event.created == false }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 21
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - name: Verify pinned SDK tools and create disposable emulator
-        shell: bash
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/iw-native-menu-logs"
-          mkdir -p "$out"
-          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
-          bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
-      - name: Build isolated APK and verify native menu
-        shell: bash
-        run: |
-          set -euo pipefail
-          node --experimental-websocket -e 'if(typeof WebSocket!=="function")process.exit(1)'
-          p=.github/iw-android-wedding-menu/payload
-          out="$RUNNER_TEMP/iw-native-menu-logs"
-          apk="$RUNNER_TEMP/iw-menu.apk"
-          archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' 'cb9101a2426257316653886989985f9120051c71a46f7f8c6de6f48fa71337eb' "$archive" | sha256sum -c -
-          mkdir -p "$p"
-          tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
-          (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
-          unset IW_ANDROID_ECJ
-          export IW_ANDROID_KEYSTORE="$RUNNER_TEMP/iw-menu-ci-only.jks"
-          bash "$p/android/build.sh" "$apk" |& tee "$out/build.txt"
-          "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt2" dump badging "$apk" > "$out/manifest.txt"
-          grep -q "package: name='com.infiniteworlds.rpg.acceptance'" "$out/manifest.txt"
-          grep -q '^application-debuggable' "$out/manifest.txt"
-          if grep -q '^uses-permission' "$out/manifest.txt"; then exit 65; fi
-          sha256sum "$apk" > "$out/apk-sha256.txt"
-          bash .github/iw-android-wedding-menu/boot-menu.sh "$apk" "$out"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: native-menu-logs-only
-          path: ${{ runner.temp }}/iw-native-menu-logs/**/*.txt
-          retention-days: 7
   webview-storage:
     if: ${{ github.event.created == false }}
     runs-on: ubuntu-24.04

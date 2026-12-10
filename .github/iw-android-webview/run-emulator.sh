@@ -25,6 +25,7 @@ ad shell cat /proc/meminfo > "$out/device-memory-before.txt"
 ad install "$apk" > "$out/install.txt"
 prev_pid=
 sample=
+profile_failed=0
 trap 'if [[ -n "$sample" ]]; then kill "$sample" 2>/dev/null || true; wait "$sample" 2>/dev/null || true; fi' EXIT
 for state in seed-300 restore-300 seed-500 restore-500 complete; do
   ad shell am force-stop "$app"
@@ -68,7 +69,12 @@ for state in seed-300 restore-300 seed-500 restore-500 complete; do
   if [[ -n "$sample" ]]; then kill "$sample" 2>/dev/null || true; wait "$sample" 2>/dev/null || true; sample=; fi
   if [[ $state == restore-* ]]; then
     ad logcat -d -v epoch --pid="$pid" -s IWStorageQA > "$out/$state-epoch.txt"
-    python3 "$(dirname "$0")/sample.py" --summarize "$out/$state-epoch.txt" "$out/$state-samples.txt" "${state#restore-}" | tee "$out/$state-paired-pss.txt"
+    if ! python3 "$(dirname "$0")/sample.py" --summarize "$out/$state-epoch.txt" "$out/$state-samples.txt" "${state#restore-}" |& tee "$out/$state-paired-pss.txt"; then
+      echo "Profiling incomplete for $state; continuing to capture the other checkpoint." >&2
+      profile_failed=1
+    fi
   fi
   if [[ $state == seed-* || $state == restore-* ]]; then sleep 2; fi
 done
+
+if [[ $profile_failed != 0 ]]; then exit 1; fi

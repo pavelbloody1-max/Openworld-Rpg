@@ -5,16 +5,23 @@ from attribute import renderer_pid,pss_kib
 def summarize(log, samples, year):
     markers={}
     for line in Path(log).read_text().splitlines():
-        m=re.match(r'(\d+\.\d+)\s+.*IW_WEBVIEW_QA (\{.*\})$',line)
+        m=re.match(r'^\s*(\d+\.\d+)\s+(\d+)\s+\d+\s+[A-Z]\s+IWStorageQA:\s+IW_WEBVIEW_QA (\{.*\})\s*$',line)
         if not m: continue
-        row=json.loads(m[2])
-        if row.get('year')==year: markers[row['phase']]=float(m[1])
-    start=markers['open-start']; stop=markers['load-done']
+        row=json.loads(m[3])
+        phase=row.get('phase')
+        if row.get('year')==year and phase in ('open-start','load-done'):
+            if phase in markers: raise ValueError(f'Duplicate {phase} marker for year {year}')
+            markers[phase]=(float(m[1]),int(m[2]))
+    if set(markers)!={'open-start','load-done'}: raise ValueError(f'Missing restore markers for year {year}')
+    (start,host),(stop,stop_host)=markers['open-start'],markers['load-done']
+    if stop<=start or host!=stop_host: raise ValueError(f'Mismatched restore time or host for year {year}')
     good=[]
     for line in Path(samples).read_text().splitlines():
         try: d=json.loads(line)
         except ValueError: continue
-        if d.get('status')=='paired' and start<=d['start']<d['end']<=stop and d['end']-d['start']<=2.5:
+        if (d.get('status')=='paired' and d.get('hostPid')==host and
+            isinstance(d.get('rendererPid'),int) and d['rendererPid']>0 and d['rendererPid']!=host and
+            start<=d['start']<d['end']<=stop and d['end']-d['start']<=2.5):
             good.append(d)
     if not good: raise ValueError(f'No valid paired samples during {year}-year load')
     top=max(good,key=lambda r:r['hostPssKiB']+r['rendererPssKiB'])
