@@ -34,28 +34,7 @@ for state in seed-300 restore-300 seed-500 restore-500 complete; do
     # Arm sampling before launch. The ready handshake guarantees we observed
     # the stopped state; later samples discover the new host and renderer PIDs.
     ready="$out/$state-sampler.ready"
-    (
-      for ((i=0;i<750;i++)); do
-        printf 'SAMPLE_BEGIN %s\n' "$(date -u +%s.%N)"
-        host_pid=$(ad shell pidof "$app" | tr -d '\r' || true)
-        if [[ $host_pid =~ ^[0-9]+$ ]]; then
-          printf 'HOST %s\n' "$host_pid"
-          ad shell dumpsys meminfo -a "$host_pid" || true
-        else
-          printf 'HOST_ABSENT\n'
-        fi
-        local_renderers=$(ad shell 'ps -A -o PID,PPID,RSS,NAME | grep sandboxed_process || true' | tr -d '\r')
-        printf '%s\n' "$local_renderers"
-        while read -r render_pid _; do
-          [[ $render_pid =~ ^[0-9]+$ ]] || continue
-          printf 'RENDERER_CANDIDATE %s\n' "$render_pid"
-          ad shell dumpsys meminfo -a "$render_pid" || true
-        done <<< "$local_renderers"
-        printf 'SAMPLE_END %s\n' "$(date -u +%s.%N)"
-        [[ $i != 0 ]] || : > "$ready"
-        sleep 0.3
-      done
-    ) > "$out/$state-samples.txt" 2>&1 &
+    python3 "$(dirname "$0")/sample.py" --capture "$IW_QA_EMULATOR_SERIAL" "$app" "$ready" > "$out/$state-samples.txt" 2>&1 &
     sample=$!
     for ((i=0;i<200;i++)); do
       [[ ! -f $ready ]] || break
@@ -87,5 +66,9 @@ for state in seed-300 restore-300 seed-500 restore-500 complete; do
   "$finish" || { echo "Timed out: $state" >&2; exit 1; }
   [[ $state != restore-* ]] || ad shell dumpsys activity services > "$out/$state-services-after.txt"
   if [[ -n "$sample" ]]; then kill "$sample" 2>/dev/null || true; wait "$sample" 2>/dev/null || true; sample=; fi
+  if [[ $state == restore-* ]]; then
+    ad logcat -d -v epoch --pid="$pid" -s IWStorageQA > "$out/$state-epoch.txt"
+    python3 "$(dirname "$0")/sample.py" --summarize "$out/$state-epoch.txt" "$out/$state-samples.txt" "${state#restore-}" | tee "$out/$state-paired-pss.txt"
+  fi
   if [[ $state == seed-* || $state == restore-* ]]; then sleep 2; fi
 done

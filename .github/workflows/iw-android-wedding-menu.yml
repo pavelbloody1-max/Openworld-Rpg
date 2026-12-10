@@ -1,4 +1,4 @@
-name: Infinite Worlds native menu acceptance
+name: Infinite Worlds 0.6.1 six-section Android acceptance
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -31,7 +31,7 @@ jobs:
           out="$RUNNER_TEMP/iw-native-menu-logs"
           apk="$RUNNER_TEMP/iw-menu.apk"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '239952cc2d33c843535cc502ad7f067e81811af98c3fbee1ad7a9ed37394dc9a' "$archive" | sha256sum -c -
+          printf '%s  %s\n' 'cb9101a2426257316653886989985f9120051c71a46f7f8c6de6f48fa71337eb' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
@@ -39,7 +39,7 @@ jobs:
           export IW_ANDROID_KEYSTORE="$RUNNER_TEMP/iw-menu-ci-only.jks"
           bash "$p/android/build.sh" "$apk" |& tee "$out/build.txt"
           "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt2" dump badging "$apk" > "$out/manifest.txt"
-          grep -q "package: name='com.infiniteworlds.rpg.weddingpreview'" "$out/manifest.txt"
+          grep -q "package: name='com.infiniteworlds.rpg.acceptance'" "$out/manifest.txt"
           grep -q '^application-debuggable' "$out/manifest.txt"
           if grep -q '^uses-permission' "$out/manifest.txt"; then exit 65; fi
           sha256sum "$apk" > "$out/apk-sha256.txt"
@@ -49,4 +49,61 @@ jobs:
         with:
           name: native-menu-logs-only
           path: ${{ runner.temp }}/iw-native-menu-logs/**/*.txt
+          retention-days: 7
+  webview-storage:
+    if: ${{ github.event.created == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Verify SDK, Java 8 lambda compilation and emulator acceleration first
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/iw-native-logs"
+          mkdir -p "$out"
+          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
+      - name: Create and verify disposable virtual device
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/iw-android-webview/prepare-avd.sh |& tee "$RUNNER_TEMP/iw-native-logs/avd-preflight.txt"
+      - name: Materialize both pinned worlds and offline QA payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg="$GITHUB_WORKSPACE/.github/iw-android-webview"
+          root="$RUNNER_TEMP/iw-long"
+          out="$RUNNER_TEMP/iw-native-logs"
+          mkdir -p "$pkg" "$out" "$root/android-source"
+          git diff --quiet 34caa1e9e89bdf29953cb13751488056b4636856 -- .github/iw-long-storage
+          bash .github/iw-long-storage/prepare.sh "$GITHUB_WORKSPACE" "$root" |& tee "$out/world-generation.txt"
+          git archive 897f4a272082c6291e401833f16a1f7342be7148 android dist/assets | tar -xf - -C "$root/android-source"
+          cp "$root/fixture/atomic-prototype.mjs" "$pkg/atomic-prototype.mjs"
+          ln -s "$root/fixture/dist" "$pkg/dist"
+          node "$pkg/journal-audit-check.mjs" "$root/input" |& tee "$out/audit-preflight.txt"
+          python3 "$pkg/stage-assets.py" "$root/android-source" "$root/fixture/dist" "$root/input" "$root/android-stage"
+      - name: Build offline QA app and run on disposable Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/iw-long"
+          out="$RUNNER_TEMP/iw-native-logs"
+          sysimage='system-images;android-35;google_apis;x86_64'
+          export IW_ANDROID_KEYSTORE="$root/qa-ephemeral.jks"
+          bash "$root/android-stage/android/build.sh" "$root/qa-only.apk" |& tee "$out/build.txt"
+          image="$ANDROID_SDK_ROOT/system-images/android-35/google_apis/x86_64"
+          cp "$image/source.properties" "$out/android-image.txt"
+          bash .github/iw-android-webview/boot-and-test.sh "$root/qa-only.apk" "$out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-webview-storage-QA-logs-only
+          path: ${{ runner.temp }}/iw-native-logs/**/*.txt
           retention-days: 7
