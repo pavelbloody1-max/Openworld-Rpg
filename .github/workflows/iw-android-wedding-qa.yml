@@ -30,7 +30,7 @@ jobs:
           out="$RUNNER_TEMP/iw-wedding-logs"
           apk="$RUNNER_TEMP/Infinite-Worlds-Wedding-QA.apk"
           archive=.github/iw-android-wedding/payload.tgz
-          printf '%s  %s\n' 'ccf1b933b224c2f00b418ef533e5e2528b0bb10a66c830a548918dac68c2e8ff' "$archive" | sha256sum -c -
+          printf '%s  %s\n' '5d529da2d7e8cd142b59de4f34f74cd701ad5ccf12f8b1902b5856c242a3bf00' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
