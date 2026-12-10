@@ -1,0 +1,50 @@
+name: Infinite Worlds wedding scene Android QA
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-android-wedding-qa.yml]
+permissions:
+  contents: read
+jobs:
+  wedding-webview:
+    if: ${{ github.event.created == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify pinned SDK tools and create disposable emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/iw-wedding-logs"
+          mkdir -p "$out"
+          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
+          bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
+      - name: Build, verify separate APK, and run offline scenario
+        shell: bash
+        run: |
+          set -euo pipefail
+          p=.github/iw-android-wedding/payload
+          out="$RUNNER_TEMP/iw-wedding-logs"
+          apk="$RUNNER_TEMP/Infinite-Worlds-Wedding-QA.apk"
+          archive=.github/iw-android-wedding/payload.tgz
+          printf '%s  %s\n' 'ccf1b933b224c2f00b418ef533e5e2528b0bb10a66c830a548918dac68c2e8ff' "$archive" | sha256sum -c -
+          mkdir -p "$p"
+          tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
+          (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
+          unset IW_ANDROID_ECJ
+          export IW_ANDROID_KEYSTORE="$RUNNER_TEMP/iw-wedding-ci-only.jks"
+          bash "$p/android/build.sh" "$apk" |& tee "$out/build.txt"
+          "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt2" dump badging "$apk" > "$out/manifest.txt"
+          grep -q "package: name='com.infiniteworlds.rpg.weddingqa'" "$out/manifest.txt"
+          if grep -q '^uses-permission' "$out/manifest.txt"; then exit 65; fi
+          sha256sum "$apk" > "$out/apk-sha256.txt"
+          bash .github/iw-android-wedding/boot-wedding.sh "$apk" "$out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wedding-android-qa-logs-only
+          path: ${{ runner.temp }}/iw-wedding-logs/**/*.txt
+          retention-days: 7
