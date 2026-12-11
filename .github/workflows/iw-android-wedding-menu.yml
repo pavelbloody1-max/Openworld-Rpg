@@ -1,4 +1,4 @@
-name: Infinite Worlds Android safe recovery acceptance
+name: Infinite Worlds Android promise delivery acceptance
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  recovery-webview:
+  promise-webview:
     if: ${{ github.event.created == false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 21
@@ -22,7 +22,7 @@ jobs:
           mkdir -p "$out"
           timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
           bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
-      - name: Build isolated APK and verify safe recovery
+      - name: Build isolated APK and verify promise delivery
         shell: bash
         run: |
           set -euo pipefail
@@ -31,7 +31,7 @@ jobs:
           out="$RUNNER_TEMP/iw-native-menu-logs"
           apk="$RUNNER_TEMP/iw-menu.apk"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' 'ae99b6d655fde77598b8a1eacd2adc209c26b2c87935e8c12cada5a66e21a433' "$archive" | sha256sum -c -
+          printf '%s  %s\n' '3976a447591c832a2495340d2cd73320ea943ea928ad6810f8efbd848c90f90f' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
@@ -39,7 +39,7 @@ jobs:
           export IW_ANDROID_KEYSTORE="$RUNNER_TEMP/iw-menu-ci-only.jks"
           bash "$p/android/build.sh" "$apk" |& tee "$out/build.txt"
           "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt2" dump badging "$apk" > "$out/manifest.txt"
-          grep -q "package: name='com.infiniteworlds.rpg.acceptance'" "$out/manifest.txt"
+          grep -q "package: name='com.infiniteworlds.rpg.promiseqa'" "$out/manifest.txt"
           grep -q '^application-debuggable' "$out/manifest.txt"
           if grep -q '^uses-permission' "$out/manifest.txt"; then exit 65; fi
           sha256sum "$apk" > "$out/apk-sha256.txt"
@@ -47,6 +47,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: native-recovery-logs-only
+          name: native-promise-logs-only
           path: ${{ runner.temp }}/iw-native-menu-logs/**/*.txt
           retention-days: 7
