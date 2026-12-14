@@ -1,4 +1,4 @@
-name: Infinite Worlds Android NPC memory form audit
+name: Infinite Worlds Android NPC memory and save isolation audit
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -31,7 +31,7 @@ jobs:
           out="$RUNNER_TEMP/iw-native-menu-logs"
           apk="$RUNNER_TEMP/iw-menu.apk"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' 'f9a74ac360f824eb039cde08ed038f5b22918714a52278ea263e75768e146af5' "$archive" | sha256sum -c -
+          printf '%s  %s\n' 'ea13dd5e2fc9b80b1cad6378ff5d0dccfe3910de7c180df215fe812947b566fc' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
@@ -47,6 +47,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: native-memory-form-logs-only
+          name: native-memory-isolation-logs-only
           path: ${{ runner.temp }}/iw-native-menu-logs/**/*.txt
           retention-days: 7
