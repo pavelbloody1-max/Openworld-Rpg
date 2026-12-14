@@ -1,4 +1,4 @@
-name: Infinite Worlds Android NPC memory touch audit
+name: Infinite Worlds Android NPC memory stable tap audit
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -31,7 +31,7 @@ jobs:
           out="$RUNNER_TEMP/iw-native-menu-logs"
           apk="$RUNNER_TEMP/iw-menu.apk"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '6e70120e12a34314fd522878f05a4eac7fac91d540206a2b04fd5154d2824ceb' "$archive" | sha256sum -c -
+          printf '%s  %s\n' 'ed8a625c1e34838b00e2b48d6a54995457e4ee41ce7762d14b42c839f84ddb0b' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
@@ -47,6 +47,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: native-memory-touch-logs-only
+          name: native-memory-stable-tap-logs-only
           path: ${{ runner.temp }}/iw-native-menu-logs/**/*.txt
           retention-days: 7
