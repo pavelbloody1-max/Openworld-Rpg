@@ -1,4 +1,4 @@
-name: Infinite Worlds Android NPC memory diagnostics
+name: Infinite Worlds Android NPC memory turn audit
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -31,7 +31,7 @@ jobs:
           out="$RUNNER_TEMP/iw-native-menu-logs"
           apk="$RUNNER_TEMP/iw-menu.apk"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' 'bc6f2887cd18a172424ea2e4a1261a54791a0c0c3889657e7fc873afb04860a5' "$archive" | sha256sum -c -
+          printf '%s  %s\n' 'fa25ad09a84a23d74d21dc8315f2e135c7af8b2d70ec39045e0b95ef90382cf0' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
@@ -47,6 +47,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: native-memory-diag-logs-only
+          name: native-memory-turn-logs-only
           path: ${{ runner.temp }}/iw-native-menu-logs/**/*.txt
           retention-days: 7
