@@ -1,4 +1,4 @@
-name: Infinite Worlds Android NPC memory centered Android system tap
+name: Infinite Worlds Android real local model acceptance
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -9,7 +9,7 @@ jobs:
   memory-webview:
     if: ${{ github.event.created == false }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 21
+    timeout-minutes: 26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -22,7 +22,7 @@ jobs:
           mkdir -p "$out"
           timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
           bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
-      - name: Build isolated APK and verify NPC memory
+      - name: Build isolated APK and verify the real local model
         shell: bash
         run: |
           set -euo pipefail
@@ -31,7 +31,7 @@ jobs:
           out="$RUNNER_TEMP/iw-native-menu-logs"
           apk="$RUNNER_TEMP/iw-menu.apk"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '44175953d6e9bdaddc2bde13be6c8bffccd6be21766750b227de936a8784171b' "$archive" | sha256sum -c -
+          printf '%s  %s\n' '84ee4f7a876ccd83040b35614c84cfd0eff1a71e9c48a9e980f3a0e5f9e529c3' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
@@ -39,15 +39,15 @@ jobs:
           export IW_ANDROID_KEYSTORE="$RUNNER_TEMP/iw-menu-ci-only.jks"
           bash "$p/android/build.sh" "$apk" |& tee "$out/build.txt"
           "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt2" dump badging "$apk" > "$out/manifest.txt"
-          grep -q "package: name='com.infiniteworlds.rpg.memoryqa'" "$out/manifest.txt"
+          grep -q "package: name='com.infiniteworlds.rpg.modelqa'" "$out/manifest.txt"
           grep -q '^application-debuggable' "$out/manifest.txt"
-          if grep -q '^uses-permission' "$out/manifest.txt"; then exit 65; fi
+          test "$(grep '^uses-permission' "$out/manifest.txt")" = "uses-permission: name='android.permission.INTERNET'"
           sha256sum "$apk" > "$out/apk-sha256.txt"
-          bash .github/iw-android-wedding-menu/boot-menu.sh "$apk" "$out"
+          bash "$p/qa/loopback/run-model-services.sh" "$p" "$out" "$apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: native-memory-android-centered-tap
+          name: native-model-android-evidence
           path: |
             ${{ runner.temp }}/iw-native-menu-logs/**/*.txt
             ${{ runner.temp }}/iw-native-menu-logs/**/*.png
