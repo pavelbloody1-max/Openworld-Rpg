@@ -1,4 +1,4 @@
-name: Infinite Worlds signed Android model after verified native settings
+name: Infinite Worlds signed Android model with WebView settings evidence
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -29,7 +29,7 @@ jobs:
           p="$RUNNER_TEMP/iw-exact-offline"
           out="$RUNNER_TEMP/iw-native-menu-logs"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '2cfd8994a73247fe0be810bcc4800a263fc18e3dd68374749c00c773561e7fc3' "$archive" | sha256sum -c -
+          printf '%s  %s\n' '6077c6f3688eb2eae427b9f4b4dfaacbd04c14ca1d4ffa0fdc30e5e7d44015d2' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
