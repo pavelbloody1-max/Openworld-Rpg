@@ -1,4 +1,4 @@
-name: Infinite Worlds Android real local model acceptance
+name: Infinite Worlds exact offline Android save acceptance
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -6,15 +6,15 @@ on:
 permissions:
   contents: read
 jobs:
-  memory-webview:
+  exact-offline-saves:
     if: ${{ github.event.created == false }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 26
+    timeout-minutes: 21
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Verify pinned SDK tools and create disposable emulator
+      - name: Prepare disposable emulator
         shell: bash
         run: |
           set -euo pipefail
@@ -22,32 +22,45 @@ jobs:
           mkdir -p "$out"
           timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
           bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
-      - name: Build isolated APK and verify the real local model
+      - name: Check the exact signed APK through native document pickers
         shell: bash
         run: |
           set -euo pipefail
-          node --experimental-websocket -e 'if(typeof WebSocket!=="function")process.exit(1)'
-          p=.github/iw-android-wedding-menu/payload
+          p="$RUNNER_TEMP/iw-exact-offline"
           out="$RUNNER_TEMP/iw-native-menu-logs"
-          apk="$RUNNER_TEMP/iw-menu.apk"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '586b7af6a8bc9d5b40ced11f7c5da304f24b8f8a35a504e94f8e73b2892d0cf9' "$archive" | sha256sum -c -
+          printf '%s  %s\n' 'c84bb24a7d19185a356386da7eb5dbf471abb0da0edb6ab3f0387e46bda0e017' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
-          unset IW_ANDROID_ECJ
-          export IW_ANDROID_KEYSTORE="$RUNNER_TEMP/iw-menu-ci-only.jks"
-          bash "$p/android/build.sh" "$apk" |& tee "$out/build.txt"
-          "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt2" dump badging "$apk" > "$out/manifest.txt"
-          grep -q "package: name='com.infiniteworlds.rpg.modelqa'" "$out/manifest.txt"
-          grep -q '^application-debuggable' "$out/manifest.txt"
-          test "$(grep '^uses-permission' "$out/manifest.txt")" = "uses-permission: name='android.permission.INTERNET'"
-          sha256sum "$apk" > "$out/apk-sha256.txt"
-          bash "$p/qa/loopback/run-model-services.sh" "$p" "$out" "$apk"
+          apk="$p/candidate.apk"
+          printf '%s  %s\n' '1495ce7d37cc4ebd1d889e4ac48345c23b7c89f528dd2a2fceff2cb386654f44' "$apk" | sha256sum -c - | tee "$out/apk-sha256.txt"
+          tools="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+          "$tools/apksigner" verify --print-certs "$apk" > "$out/signature.txt"
+          "$tools/aapt2" dump badging "$apk" > "$out/manifest.txt"
+          grep -q "package: name='com.infiniteworlds.rpg.acceptance'" "$out/manifest.txt"
+          if grep -Eq '^uses-permission|^application-debuggable' "$out/manifest.txt"; then exit 65; fi
+          a="$ANDROID_SDK_ROOT/platform-tools/adb"
+          s=emulator-5554
+          "$a" start-server
+          "$ANDROID_SDK_ROOT/emulator/emulator" -avd iw-webview-storage -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$out/emulator.txt" 2>&1 &
+          e=$!
+          trap 'kill "$e" 2>/dev/null || true' EXIT
+          timeout 150 "$a" -s "$s" wait-for-device
+          for i in $(seq 1 90); do
+            kill -0 "$e"
+            if [[ "$("$a" -s "$s" shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$("$a" -s "$s" shell getprop sys.boot_completed | tr -d "\r")" = 1
+          "$a" -s "$s" shell wm size 1080x2400
+          "$a" -s "$s" shell input keyevent 82
+          "$a" -s "$s" shell dumpsys webviewupdate > "$out/webview.txt"
+          timeout 8m python3 "$p/native.py" "$out" "$a" "$s" |& tee "$out/runner.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: native-model-android-evidence
+          name: exact-offline-android-save-evidence
           path: |
             ${{ runner.temp }}/iw-native-menu-logs/**/*.txt
             ${{ runner.temp }}/iw-native-menu-logs/**/*.png
