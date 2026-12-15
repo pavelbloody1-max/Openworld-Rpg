@@ -1,4 +1,4 @@
-name: Infinite Worlds exact offline Android save acceptance
+name: Infinite Worlds exact offline Android GZIP acceptance
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -29,7 +29,7 @@ jobs:
           p="$RUNNER_TEMP/iw-exact-offline"
           out="$RUNNER_TEMP/iw-native-menu-logs"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' 'd92f69d5ba0a1cd4a4f90d9e783924f61f97680008e66b17acc88e3e5a61d10d' "$archive" | sha256sum -c -
+          printf '%s  %s\n' 'ebb6e41812d2461e9a84823defe4adc247011a52a5a769b25925e841ea51d2c9' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
