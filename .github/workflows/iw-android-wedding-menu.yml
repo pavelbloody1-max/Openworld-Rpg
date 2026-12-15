@@ -1,4 +1,4 @@
-name: Infinite Worlds signed Android model with WebView settings evidence
+name: Infinite Worlds signed Android authored opening and cold saves
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -29,12 +29,12 @@ jobs:
           p="$RUNNER_TEMP/iw-exact-offline"
           out="$RUNNER_TEMP/iw-native-menu-logs"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '6077c6f3688eb2eae427b9f4b4dfaacbd04c14ca1d4ffa0fdc30e5e7d44015d2' "$archive" | sha256sum -c -
+          printf '%s  %s\n' 'f0689a5da34b30642bba0b205c23b3aefcc4ed0d70db3de8f67ad0afc81f8988' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
           apk="$p/candidate.apk"
-          printf '%s  %s\n' 'eec0b62ba8ebea76ba6851be6fcf9705b3ce697bc0dc7c1ba132e10bed6116a3' "$apk" | sha256sum -c - | tee "$out/apk-sha256.txt"
+          printf '%s  %s\n' 'b0642c87b7622082b010c2b26bce4a995227536c39ce71156dfd9b177ab27d58' "$apk" | sha256sum -c - | tee "$out/apk-sha256.txt"
           tools="$ANDROID_SDK_ROOT/build-tools/35.0.0"
           "$tools/apksigner" verify --print-certs "$apk" > "$out/signature.txt"
           "$tools/aapt2" dump badging "$apk" > "$out/manifest.txt"
