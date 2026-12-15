@@ -1,4 +1,4 @@
-name: Infinite Worlds exact offline Android GZIP acceptance
+name: Infinite Worlds signed Android opt-in real model acceptance
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -6,10 +6,10 @@ on:
 permissions:
   contents: read
 jobs:
-  exact-offline-saves:
+  signed-model-optin:
     if: ${{ github.event.created == false }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 21
+    timeout-minutes: 26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -22,45 +22,30 @@ jobs:
           mkdir -p "$out"
           timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
           bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
-      - name: Check the exact signed APK through native document pickers
+      - name: Verify the signed model opt-in package with native controls
         shell: bash
         run: |
           set -euo pipefail
           p="$RUNNER_TEMP/iw-exact-offline"
           out="$RUNNER_TEMP/iw-native-menu-logs"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' 'ebb6e41812d2461e9a84823defe4adc247011a52a5a769b25925e841ea51d2c9' "$archive" | sha256sum -c -
+          printf '%s  %s\n' 'c12104f70ea74946f390a64ffcadbd21624bcdac3294b03cac263238fb788cca' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
           apk="$p/candidate.apk"
-          printf '%s  %s\n' '1495ce7d37cc4ebd1d889e4ac48345c23b7c89f528dd2a2fceff2cb386654f44' "$apk" | sha256sum -c - | tee "$out/apk-sha256.txt"
+          printf '%s  %s\n' 'eec0b62ba8ebea76ba6851be6fcf9705b3ce697bc0dc7c1ba132e10bed6116a3' "$apk" | sha256sum -c - | tee "$out/apk-sha256.txt"
           tools="$ANDROID_SDK_ROOT/build-tools/35.0.0"
           "$tools/apksigner" verify --print-certs "$apk" > "$out/signature.txt"
           "$tools/aapt2" dump badging "$apk" > "$out/manifest.txt"
-          grep -q "package: name='com.infiniteworlds.rpg.acceptance'" "$out/manifest.txt"
-          if grep -Eq '^uses-permission|^application-debuggable' "$out/manifest.txt"; then exit 65; fi
-          a="$ANDROID_SDK_ROOT/platform-tools/adb"
-          s=emulator-5554
-          "$a" start-server
-          "$ANDROID_SDK_ROOT/emulator/emulator" -avd iw-webview-storage -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$out/emulator.txt" 2>&1 &
-          e=$!
-          trap 'kill "$e" 2>/dev/null || true' EXIT
-          timeout 150 "$a" -s "$s" wait-for-device
-          for i in $(seq 1 90); do
-            kill -0 "$e"
-            if [[ "$("$a" -s "$s" shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; then break; fi
-            sleep 2
-          done
-          test "$("$a" -s "$s" shell getprop sys.boot_completed | tr -d "\r")" = 1
-          "$a" -s "$s" shell wm size 1080x2400
-          "$a" -s "$s" shell input keyevent 82
-          "$a" -s "$s" shell dumpsys webviewupdate > "$out/webview.txt"
-          timeout 8m python3 "$p/native.py" "$out" "$a" "$s" |& tee "$out/runner.txt"
+          grep -q "package: name='com.infiniteworlds.rpg.connectedqa'" "$out/manifest.txt"
+          test "$(grep '^uses-permission' "$out/manifest.txt")" = "uses-permission: name='android.permission.INTERNET'"
+          if grep -q '^application-debuggable' "$out/manifest.txt"; then exit 65; fi
+          bash "$p/serve-model.sh" "$p" "$out" "$apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: exact-offline-android-save-evidence
+          name: android-signed-model-optin-evidence
           path: |
             ${{ runner.temp }}/iw-native-menu-logs/**/*.txt
             ${{ runner.temp }}/iw-native-menu-logs/**/*.png
