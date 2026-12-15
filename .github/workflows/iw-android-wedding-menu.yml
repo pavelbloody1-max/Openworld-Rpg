@@ -1,4 +1,4 @@
-name: Infinite Worlds signed Android launch only
+name: Infinite Worlds signed Android model after verified native settings
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  signed-launch-probe:
+  signed-model-optin:
     if: ${{ github.event.created == false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 26
@@ -22,14 +22,14 @@ jobs:
           mkdir -p "$out"
           timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
           bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
-      - name: Verify exact signed package launch without a model
+      - name: Verify the signed model opt-in package with native controls
         shell: bash
         run: |
           set -euo pipefail
           p="$RUNNER_TEMP/iw-exact-offline"
           out="$RUNNER_TEMP/iw-native-menu-logs"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '42efb868d14a0d1699ea8101493986ab02d610af6e5d4ec08df0aa451fe2bbc7' "$archive" | sha256sum -c -
+          printf '%s  %s\n' '2cfd8994a73247fe0be810bcc4800a263fc18e3dd68374749c00c773561e7fc3' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
@@ -41,11 +41,11 @@ jobs:
           grep -q "package: name='com.infiniteworlds.rpg.connectedqa'" "$out/manifest.txt"
           test "$(grep '^uses-permission' "$out/manifest.txt")" = "uses-permission: name='android.permission.INTERNET'"
           if grep -q '^application-debuggable' "$out/manifest.txt"; then exit 65; fi
-          bash "$p/boot-probe.sh" "$p" "$out" "$apk"
+          bash "$p/serve-model.sh" "$p" "$out" "$apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: android-signed-launch-probe-evidence
+          name: android-signed-model-optin-evidence
           path: |
             ${{ runner.temp }}/iw-native-menu-logs/**/*.txt
             ${{ runner.temp }}/iw-native-menu-logs/**/*.png
