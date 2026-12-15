@@ -1,4 +1,4 @@
-name: Infinite Worlds Android-local runtime without host reverse
+name: Infinite Worlds Android-local runtime without host reverse with compact Qwen
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -29,7 +29,7 @@ jobs:
           p="$RUNNER_TEMP/iw-exact-offline"
           out="$RUNNER_TEMP/iw-native-menu-logs"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '2aaf1d19fecfb8df72853681787f671d27ee549d02e9481a42b31ce98e38375c' "$archive" | sha256sum -c -
+          printf '%s  %s\n' 'c88826fdfeb62db4f355e4a4d0dbc4347e8aaf9268ed8612d7eaed2123779024' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
