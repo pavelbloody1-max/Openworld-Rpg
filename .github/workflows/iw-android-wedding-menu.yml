@@ -31,7 +31,7 @@ jobs:
           out="$RUNNER_TEMP/iw-native-menu-logs"
           apk="$RUNNER_TEMP/iw-menu.apk"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '84ee4f7a876ccd83040b35614c84cfd0eff1a71e9c48a9e980f3a0e5f9e529c3' "$archive" | sha256sum -c -
+          printf '%s  %s\n' '73424b72865d846eb4b66f587caf19ff9933dd0529251f23af90e33b5de7311c' "$archive" | sha256sum -c -
           mkdir -p "$p"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
           (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
