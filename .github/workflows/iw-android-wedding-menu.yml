@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '07c7c1722f89dd16a16733fa7a565654cc83375bece53be4512393db99a6db6f' "$archive" | sha256sum -c -
+          printf '%s  %s\n' '9be87c53c0791b073373288e26d54c3b4be8df537273b269f8b893ef5e66e849' "$archive" | sha256sum -c -
           d="$RUNNER_TEMP/iw-in-app-backend"
           out="$RUNNER_TEMP/iw-in-app-backend-evidence"
           mkdir -p "$out" "$d"
