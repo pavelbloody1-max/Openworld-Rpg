@@ -1,4 +1,4 @@
-name: Infinite Worlds Android-local runtime without host reverse with compact Qwen
+name: Infinite Worlds Android ARM64 local inference runtime build
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -6,47 +6,28 @@ on:
 permissions:
   contents: read
 jobs:
-  signed-model-optin:
+  arm64-runtime:
     if: ${{ github.event.created == false }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 42
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Prepare disposable emulator
+      - name: Cross-build Android ARM64 runtime (no phone or release)
         shell: bash
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/iw-native-menu-logs"
-          mkdir -p "$out"
-          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
-          bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
-      - name: Verify the signed model opt-in package with native controls
-        shell: bash
-        run: |
-          set -euo pipefail
-          p="$RUNNER_TEMP/iw-exact-offline"
-          out="$RUNNER_TEMP/iw-native-menu-logs"
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' 'c99fa973bb24f55364d0229d3a220e2e350ba28bbbf67e4fc84387d79bd5abd4' "$archive" | sha256sum -c -
-          mkdir -p "$p"
-          tar --extract --gzip --no-same-owner --file="$archive" --directory="$p"
-          (cd "$p" && sha256sum -c SOURCE.sha256) > "$out/source.txt"
-          apk="$p/candidate.apk"
-          printf '%s  %s\n' 'b0642c87b7622082b010c2b26bce4a995227536c39ce71156dfd9b177ab27d58' "$apk" | sha256sum -c - | tee "$out/apk-sha256.txt"
-          tools="$ANDROID_SDK_ROOT/build-tools/35.0.0"
-          "$tools/apksigner" verify --print-certs "$apk" > "$out/signature.txt"
-          "$tools/aapt2" dump badging "$apk" > "$out/manifest.txt"
-          grep -q "package: name='com.infiniteworlds.rpg.connectedqa'" "$out/manifest.txt"
-          test "$(grep '^uses-permission' "$out/manifest.txt")" = "uses-permission: name='android.permission.INTERNET'"
-          if grep -q '^application-debuggable' "$out/manifest.txt"; then exit 65; fi
-          bash "$p/run-device.sh" "$p" "$out" "$apk"
+          printf '%s  %s\n' 'e0e394508265238d442a664b90708b82cb5bcabd614b30e81b74a7c1bebb1b22' "$archive" | sha256sum -c -
+          d="$RUNNER_TEMP/iw-arm64-build"
+          out="$RUNNER_TEMP/iw-arm64-evidence"
+          mkdir -p "$out" "$d"
+          tar --extract --gzip --no-same-owner --file="$archive" --directory="$d"
+          bash "$d/build.sh" "$d/build-state" "$out" |& tee "$out/build-log.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: android-signed-model-optin-evidence
-          path: |
-            ${{ runner.temp }}/iw-native-menu-logs/**/*.txt
-            ${{ runner.temp }}/iw-native-menu-logs/**/*.png
+          name: android-arm64-runtime-build-evidence
+          path: ${{ runner.temp }}/iw-arm64-evidence/
           retention-days: 7
