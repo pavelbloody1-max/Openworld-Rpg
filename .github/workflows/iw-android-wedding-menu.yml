@@ -1,4 +1,4 @@
-name: Infinite Worlds native Android offline WebView inference QA
+name: Infinite Worlds Android offline NPC recall QA
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -9,7 +9,7 @@ jobs:
   in-app-backend:
     if: ${{ github.event.created == false }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 42
+    timeout-minutes: 48
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' 'e3b0c9950308905fe8faf96eba8baae3fbd6af1bb7d1552c11018260728ea8c2' "$archive" | sha256sum -c -
+          printf '%s  %s\n' '5982d4cb1fc06f310ef839e4184e808dde90fdaf142eca9c8c447db2cd19abc6' "$archive" | sha256sum -c -
           d="$RUNNER_TEMP/iw-in-app-backend"
           out="$RUNNER_TEMP/iw-in-app-backend-evidence"
           mkdir -p "$out" "$d"
