@@ -1,4 +1,4 @@
-name: Infinite Worlds Android ARM64 local inference runtime build
+name: Infinite Worlds Android ARM64 local inference runtime build with 16 KiB ELF alignment
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' 'e0e394508265238d442a664b90708b82cb5bcabd614b30e81b74a7c1bebb1b22' "$archive" | sha256sum -c -
+          printf '%s  %s\n' '526ae332ecfcfe074a2b6df48f5a00bb00856a01f3e81668121ebc3fe04272f1' "$archive" | sha256sum -c -
           d="$RUNNER_TEMP/iw-arm64-build"
           out="$RUNNER_TEMP/iw-arm64-evidence"
           mkdir -p "$out" "$d"
