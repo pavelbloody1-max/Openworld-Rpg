@@ -1,4 +1,4 @@
-name: Infinite Worlds Android ARM64 local inference runtime build with 16 KiB ELF alignment
+name: Infinite Worlds native ARM Linux benchmark and Android host capability
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -6,28 +6,28 @@ on:
 permissions:
   contents: read
 jobs:
-  arm64-runtime:
+  arm-linux-probe:
     if: ${{ github.event.created == false }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Cross-build Android ARM64 runtime (no phone or release)
+      - name: Measure Qwen3 on ARM Linux, not Android
         shell: bash
         run: |
           set -euo pipefail
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '526ae332ecfcfe074a2b6df48f5a00bb00856a01f3e81668121ebc3fe04272f1' "$archive" | sha256sum -c -
-          d="$RUNNER_TEMP/iw-arm64-build"
-          out="$RUNNER_TEMP/iw-arm64-evidence"
+          printf '%s  %s\n' '9b32b895f908c8fe86984846cd225f884642074769e23289f6230315bd86e288' "$archive" | sha256sum -c -
+          d="$RUNNER_TEMP/iw-arm-native"
+          out="$RUNNER_TEMP/iw-arm-native-evidence"
           mkdir -p "$out" "$d"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$d"
-          bash "$d/build.sh" "$d/build-state" "$out" |& tee "$out/build-log.txt"
+          bash "$d/run.sh" "$out" |& tee "$out/run-log.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: android-arm64-runtime-build-evidence
-          path: ${{ runner.temp }}/iw-arm64-evidence/
+          name: arm-linux-inference-probe-evidence
+          path: ${{ runner.temp }}/iw-arm-native-evidence/
           retention-days: 7
