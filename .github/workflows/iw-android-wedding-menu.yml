@@ -1,4 +1,4 @@
-name: Infinite Worlds native ARM Linux benchmark and Android host capability
+name: Infinite Worlds native Android in-app backend QA
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -6,28 +6,35 @@ on:
 permissions:
   contents: read
 jobs:
-  arm-linux-probe:
+  in-app-backend:
     if: ${{ github.event.created == false }}
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 42
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Measure Qwen3 on ARM Linux, not Android
+      - name: Prepare disposable emulator and load packaged native code from the QA APK
         shell: bash
         run: |
           set -euo pipefail
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '9b32b895f908c8fe86984846cd225f884642074769e23289f6230315bd86e288' "$archive" | sha256sum -c -
-          d="$RUNNER_TEMP/iw-arm-native"
-          out="$RUNNER_TEMP/iw-arm-native-evidence"
+          printf '%s  %s\n' '54c0e47602c8f0200ac932cf77e5b4118b883ae386dae74c7b55365bdb3108b9' "$archive" | sha256sum -c -
+          d="$RUNNER_TEMP/iw-in-app-backend"
+          out="$RUNNER_TEMP/iw-in-app-backend-evidence"
           mkdir -p "$out" "$d"
+          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
+          # The prepare script writes GITHUB_ENV for a subsequent step, so set
+          # those same isolated homes explicitly for this step's native test.
+          bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/iw-android-home"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$d"
           bash "$d/run.sh" "$out" |& tee "$out/run-log.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: arm-linux-inference-probe-evidence
-          path: ${{ runner.temp }}/iw-arm-native-evidence/
+          name: android-in-app-native-backend-evidence
+          path: ${{ runner.temp }}/iw-in-app-backend-evidence/
           retention-days: 7
