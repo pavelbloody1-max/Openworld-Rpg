@@ -1,4 +1,4 @@
-name: Infinite Worlds Android offline NPC recall QA
+name: Infinite Worlds ordinary Android menu recall QA
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '5982d4cb1fc06f310ef839e4184e808dde90fdaf142eca9c8c447db2cd19abc6' "$archive" | sha256sum -c -
+          printf '%s  %s\n' 'ad76c2beec39b0a6d8d283877ee35175ec8d44b42ab13aa5f45d2fdf71669109' "$archive" | sha256sum -c -
           d="$RUNNER_TEMP/iw-in-app-backend"
           out="$RUNNER_TEMP/iw-in-app-backend-evidence"
           mkdir -p "$out" "$d"
