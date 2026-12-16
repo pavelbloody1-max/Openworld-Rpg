@@ -1,4 +1,4 @@
-name: Infinite Worlds native Android in-app model import QA
+name: Infinite Worlds native Android packaged WebView MessagePort QA
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
@@ -14,12 +14,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Exercise offline model import and generation through the Android picker
+      - name: Exercise local WebView messages on a disposable Android emulator
         shell: bash
         run: |
           set -euo pipefail
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' '93912eea813068ef89e3735e67954f228f33f3e0e5d7936fc2c7e98daa74c861' "$archive" | sha256sum -c -
+          printf '%s  %s\n' '3e478728633e1747bd77bd50062b5a57133c38f352afc37df98414a217cc5cd8' "$archive" | sha256sum -c -
           d="$RUNNER_TEMP/iw-in-app-backend"
           out="$RUNNER_TEMP/iw-in-app-backend-evidence"
           mkdir -p "$out" "$d"
@@ -35,6 +35,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: android-in-app-model-import-evidence
+          name: android-local-messageport-evidence
           path: ${{ runner.temp }}/iw-in-app-backend-evidence/
           retention-days: 7
