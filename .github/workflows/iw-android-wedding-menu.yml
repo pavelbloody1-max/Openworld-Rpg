@@ -14,12 +14,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Prepare disposable emulator and load packaged native code from the QA APK
+      - name: Exercise offline model import and generation through the Android picker
         shell: bash
         run: |
           set -euo pipefail
           archive=.github/iw-android-wedding-menu/payload.tgz
-          printf '%s  %s\n' 'c1ef9d819e831c5b9ff17618942beedae336b946cefa5b494404ab3991e05ba6' "$archive" | sha256sum -c -
+          printf '%s  %s\n' '93912eea813068ef89e3735e67954f228f33f3e0e5d7936fc2c7e98daa74c861' "$archive" | sha256sum -c -
           d="$RUNNER_TEMP/iw-in-app-backend"
           out="$RUNNER_TEMP/iw-in-app-backend-evidence"
           mkdir -p "$out" "$d"
