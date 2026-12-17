@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           archive=.github/iw-android-authored-start/payload.tgz
-          printf '%s  %s\n' '287cd1dcf481f7a06717f73e77b24b281824701d1afab54a59f93d2ecc1ca782' "$archive" | sha256sum -c -
+          printf '%s  %s\n' 'fe5470782a0f4483441c3a4fc7080f72d24566e6d08552fce244e8eb420caba9' "$archive" | sha256sum -c -
           d="$RUNNER_TEMP/iw-authored-start"
           out="$RUNNER_TEMP/iw-authored-start-evidence"
           mkdir -p "$out" "$d"
