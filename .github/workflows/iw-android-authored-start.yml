@@ -1,0 +1,38 @@
+name: Infinite Worlds native authored startup QA
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-android-authored-start.yml]
+permissions:
+  contents: read
+jobs:
+  authored-start:
+    if: ${{ github.event.created == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify authored opening and older world through normal Android menus
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=.github/iw-android-authored-start/payload.tgz
+          printf '%s  %s\n' '287cd1dcf481f7a06717f73e77b24b281824701d1afab54a59f93d2ecc1ca782' "$archive" | sha256sum -c -
+          d="$RUNNER_TEMP/iw-authored-start"
+          out="$RUNNER_TEMP/iw-authored-start-evidence"
+          mkdir -p "$out" "$d"
+          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
+          bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/iw-android-home"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          tar --extract --gzip --no-same-owner --file="$archive" --directory="$d"
+          bash "$d/run.sh" "$out" |& tee "$out/run-log.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-authored-start-evidence
+          path: ${{ runner.temp }}/iw-authored-start-evidence/
+          retention-days: 7
