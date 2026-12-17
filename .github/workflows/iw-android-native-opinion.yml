@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           archive=.github/iw-android-native-opinion/payload.tgz
-          printf '%s  %s\n' '13770ba0ef7b8f32e577871105433bef23581328619a20f29029e060d1c8ab00' "$archive" | sha256sum -c -
+          printf '%s  %s\n' 'a412b6dd537d334c4c05812696318f5b12e4312984cd4d179051641d734902a3' "$archive" | sha256sum -c -
           d="$RUNNER_TEMP/iw-native-opinion"
           out="$RUNNER_TEMP/iw-native-opinion-evidence"
           mkdir -p "$out" "$d"
