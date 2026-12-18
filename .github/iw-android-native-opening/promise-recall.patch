@@ -1,0 +1,67 @@
+--- a/game/narrative.js
++++ b/game/narrative.js
+@@ -119,6 +119,23 @@
+   return 'Помню твою просьбу: '+quotes.values().next().value+'.';
+ }
+ 
++// Recall is a receipt of what this hero told this NPC, not a fresh promise or a claim that it was fulfilled.
++const askPromise=/^(?:говорю с [^:.!?\r\n]{1,60}:\s*)?(?:(?:напомни|повтори|скажи),?\s+)?что\s+я\s+(?:тебе\s+)?обещал[а]?(?:\s+тебе)?[?.!]?$/iu;
++const keptPromise=/^(?:обещаю|обязуюсь)\s+(?:«[^»\r\n]{1,60}»[,:]?\s+)?([\p{L}\p{N}][^«»"\r\n]{1,180})$/iu;
++export const isPromiseRecall=action=>askPromise.test(action.trim());
++export function answerKnownPromise(action, before, speakerId) {
++  if(!isPromiseRecall(action))return '';
++  const choices=new Map();
++  for(const item of before.obligations){
++    if(item.npc!==speakerId||(item.actorId??'hero')!==before.hero.id||!/^promise-\d+-\d+$/.test(item.id))continue;
++    const detail=item.detail.match(keptPromise)?.[1]?.replace(/[.!?…]+$/u,'').trim();
++    if(detail)choices.set(normalize(detail),detail);
++  }
++  if(choices.size>1)return 'Помню несколько обещаний. Уточни, какое ты имеешь в виду.';
++  if(!choices.size)return 'Не помню, чтобы ты давал мне такое обещание.';
++  return 'Ты обещал: '+choices.values().next().value+'.';
++}
++
+ const letters=/\p{L}[\p{L}\p{M}]*/gu;
+ const foreignLetter=/[^\p{Script=Cyrillic}\p{M}]/u;
+ function narrationLanguage(state, dialogueNpc) {
+--- a/game/session.js
++++ b/game/session.js
+@@ -5,7 +5,7 @@
+ import { validateState, validateEntry, validateTransition } from './validation.js';
+ import { checkedIntents, declinedAction, parseAction, resolveIntent } from './rules.js';
+ import { modelMemory, contextForNPC } from './memory.js';
+-import { answerKnownPassword, answerKnownRequest, completeProse, hasImposedOpeningAgency, modelNarration, modelNpcReply, resultTitle, suggest, visibleFacts } from './narrative.js';
++import { answerKnownPassword, answerKnownPromise, answerKnownRequest, completeProse, hasImposedOpeningAgency, isPromiseRecall, modelNarration, modelNpcReply, resultTitle, suggest, visibleFacts } from './narrative.js';
+ import { randomCharacter } from './character.js';
+ import { genres, itemIds } from './catalog.js';
+ import { initialSuccession, otherResidents, syncAvatar } from './avatars.js';
+@@ -139,8 +139,9 @@
+   const lineForSpeaker=intents.length===1&&intents[0].type==='talk'
+     ? explicitDialogue?action:action.match(addressedLine)?intents[0].text.match(addressedLine)?.[1]:''
+     : '';
++  const promiseQuestion=intents.length===1&&intents[0].type==='talk'&&isPromiseRecall(action);
+   let interpreted=false, narrated=false, fallback=false, corrected=false;
+-  if(ai && !explicitDialogue && !intents.some(x=>['impossible','shareNote','readArchive'].includes(x.type))){
++  if(ai && !promiseQuestion && !explicitDialogue && !intents.some(x=>['impossible','shareNote','readArchive'].includes(x.type))){
+     let answer;
+     try{
+       answer=await ai.interpret({input:action,allowedItems:itemIds,scene:visibleFacts(before),memory:modelMemory(before,history,action)});
+@@ -183,7 +184,8 @@
+   const spokenLine=cleanText(explicitDialogue?storedSpeech:storedSpeech?.match(addressedLine)?.[1],240);
+   const narrativeSpeaker=spokenLine?{...speakerContext,memory:speakerContext.memory.filter(item=>item.id!==currentSpeech.id)}:speakerContext;
+   const requestRecall=npc&&results.length===1?answerKnownRequest(action,priorSpeech):'';
+-  const recall=requestRecall||(npc&&results.length===1?answerKnownPassword(action,priorSpeech):'');
++  const promiseRecall=npc&&results.length===1?answerKnownPromise(action,before,npc.id):'';
++  const recall=promiseRecall||requestRecall||(npc&&results.length===1?answerKnownPassword(action,priorSpeech):'');
+   // This line is verified by the engine, so a rejected model response cannot erase it.
+   let flavor=recall?npc.name+' добавляет: «'+recall+'»':'';
+   if(spokenLine && !recall && typeof npcReply==='function'){
+@@ -194,7 +196,7 @@
+       fallback=false;
+       narrated=true;
+     }catch{fallback=true;}
+-  }else if(ai && !requestRecall && !fallback && !results.every(x=>x.type==='impossible')){
++  }else if(ai && !promiseQuestion && !requestRecall && !fallback && !results.every(x=>x.type==='impossible')){
+     try{
+       const facts=results.map((x,i)=>({id:'r'+i,success:x.ok,text:x.text.slice(0,560)}));
+       const data=await ai.narrate({
