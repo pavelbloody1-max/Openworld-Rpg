@@ -1,0 +1,56 @@
+--- a/ui/offline-inference-port.js
++++ b/ui/offline-inference-port.js
+@@ -2,7 +2,7 @@
+ // QA-only endpoint for a MessagePort transferred by the packaged Android
+ // host to its exact HTTPS asset origin. This module does not obtain a port,
+ // call fetch, touch persistence, or execute model data as code.
+-const kinds=new Set(['opening','turn','opinion']);
++const kinds=new Set(['opening','turn','opinion','scene']);
+ const err=message=>new Error(message);
+ const shape=(value, keys)=>value!==null && typeof value==='object' &&
+  !Array.isArray(value) && Object.keys(value).length===keys.length &&
+@@ -19,6 +19,20 @@
+  return byteLength(text)<=160&&shape(o,['name'])&&short(o.name,49)&&o.name===o.name.trim()&&
+    /^[А-ЯЁ][а-яё]{1,22} [А-ЯЁ][а-яё]{1,24}$/u.test(o.name);
+ };
++const sceneWeather=new Set(['Окрестности окутывает лёгкий туман.','Небо ясное.','Моросит дождь.','Ветер дует порывами.','Небо затянуто облаками.']);
++const sceneTime=/^(Утро|День|Вечер|Ночь) · ([01][0-9]|2[0-3]):[0-5][0-9]\.$/u;
++const sceneInput=text=>{
++ const o=parse(text);
++ if(byteLength(text)>300||!shape(o,['focus','choices'])||!['general','weather','time','promise'].includes(o.focus))return false;
++ const promise=o.focus==='promise', c=o.choices;
++ if(!shape(c,promise?['A','B','C']:['A','B'])||!sceneWeather.has(c.A)||typeof c.B!=='string')return false;
++ const time=c.B.match(sceneTime);
++ if(!time)return false;
++ const h=Number(time[2]);
++ if(time[1]!== (h>=6&&h<11?'Утро':h>=11&&h<17?'День':h>=17&&h<22?'Вечер':'Ночь'))return false;
++ if(promise&&c.C!=='Открытое обещание нынешнему собеседнику.')return false;
++ return text===JSON.stringify({focus:o.focus,choices:promise?{A:c.A,B:c.B,C:c.C}:{A:c.A,B:c.B}});
++};
+ const opinionInput=text=>{
+  const o=parse(text);
+  return byteLength(text)<=1400&&shape(o,['speaker','heard'])&&shape(o.speaker,['role','goal'])&&
+@@ -47,7 +61,7 @@
+   if(!m||m.v!==1||m.id!==pending.id)return;
+   if(m.ok===true&&shape(m,['v','id','ok','text'])&&typeof m.text==='string'&&
+      m.text.length<=4096&&m.text.trim()&&(pending.kind!=='opinion'||opinionOutput(m.text))){
+-   if(pending.kind==='opening'&&!openingOutput(m.text))finish('Invalid response');
++   if(pending.kind==='opening'&&!openingOutput(m.text)||pending.kind==='scene'&&!(m.text==='A'||m.text==='B'||m.text==='C'&&pending.scenePromise))finish('Invalid response');
+    else finish(null,m.text);
+   }
+   if(m.ok===false&&shape(m,['v','id','ok','error'])&&m.error==='unavailable')finish('Unavailable');
+@@ -66,12 +80,12 @@
+  return {
+   async request(kind,prompt){
+    if(closed)throw err('Closed');
+-   if(!kinds.has(kind)||typeof prompt!=='string'||!prompt.trim()||prompt.length>8192||(kind==='opinion'&&!opinionInput(prompt))||(kind==='opening'&&!openingInput(prompt)))throw err('Invalid request');
++   if(!kinds.has(kind)||typeof prompt!=='string'||!prompt.trim()||prompt.length>8192||(kind==='opinion'&&!opinionInput(prompt))||(kind==='opening'&&!openingInput(prompt))||(kind==='scene'&&!sceneInput(prompt)))throw err('Invalid request');
+    if(pending)throw err('Busy');
+    if(next>=Number.MAX_SAFE_INTEGER){close();throw err('Closed')}
+    const id=++next;
+    return new Promise((resolve,reject)=>{
+-    pending={id,kind,resolve,reject,timer:setTimeout(()=>finish('Timed out'),timeoutMs)};
++    pending={id,kind,scenePromise:kind==='scene'&&parse(prompt).focus==='promise',resolve,reject,timer:setTimeout(()=>finish('Timed out'),timeoutMs)};
+     try {port.postMessage(JSON.stringify({v:1,id,kind,prompt}))}
+     catch {finish('Unavailable')}
+    });
