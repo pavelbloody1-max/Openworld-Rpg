@@ -1,0 +1,14 @@
+--- a/game/session.js
++++ b/game/session.js
+@@ -73,7 +73,10 @@
+   if(premise&&(engine==='fallback'||(engine==='rules'&&input.authoredStart===true))){
+     // Explicit authored starts and provider outages must not add an unrelated preset incident.
+     const place=cleanText(input.location,80);
+-    blueprint={opening:place?'Место действия: '+place+'.':'Сцена начинается с условий игрока.'};
++    blueprint={
++      opening:place?'Место действия: '+place+'.':'Сцена начинается с условий игрока.',
++      places:[{name:place||'Место начала',description:'Исходная сцена задана игроком.'}]
++    };
+     if(engine==='fallback')notice='Модель недоступна или её ответ отклонён. Условия игрока сохранены.';
+   }
+   const state=worldState(input,blueprint);
