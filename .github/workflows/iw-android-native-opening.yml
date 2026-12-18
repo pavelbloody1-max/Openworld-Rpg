@@ -29,6 +29,7 @@ jobs:
           export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$d"
+          python3 .github/iw-android-native-opening/use-sync-export.py "$d"
           bash "$d/run.sh" "$out" |& tee "$out/run-log.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
