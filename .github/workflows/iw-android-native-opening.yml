@@ -1,0 +1,41 @@
+name: Infinite Worlds Android native authored opening QA
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-android-native-opening.yml]
+permissions:
+  contents: read
+jobs:
+  session:
+    if: ${{ github.event.created == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify New World and resident naming on the offline Android model
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=.github/iw-android-native-opening/payload.tgz
+          printf '%s  %s\n' '03fd70621143f69fdefcd3385cf75c674ed16dd02acff53f2ae12f52700bfd65' "$archive" | sha256sum -c -
+          d="$RUNNER_TEMP/iw-native-opening"
+          out="$RUNNER_TEMP/iw-native-opening-evidence"
+          mkdir -p "$d" "$out"
+          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
+          bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/iw-android-home"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          tar --extract --gzip --no-same-owner --file="$archive" --directory="$d"
+          bash "$d/run.sh" "$out" |& tee "$out/run-log.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-native-opening-evidence
+          path: |
+            ${{ runner.temp }}/iw-native-opening-evidence/
+            !${{ runner.temp }}/iw-native-opening-evidence/*.apk
+            !${{ runner.temp }}/iw-native-opening-evidence/*.idsig
+          retention-days: 7
