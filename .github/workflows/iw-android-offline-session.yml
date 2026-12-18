@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           archive=.github/iw-android-offline-session/payload.tgz
-          printf '%s  %s\n' 'ec8863551fcd2705f613a717d54aba6d9ccaf502c6cb85a4a0b02037e0428986' "$archive" | sha256sum -c -
+          printf '%s  %s\n' '53d9aa4996327e9991315ba40c68dbb333357a2820b92a1602068d8729aa47fd' "$archive" | sha256sum -c -
           d="$RUNNER_TEMP/iw-preview-session"
           out="$RUNNER_TEMP/iw-preview-session-evidence"
           mkdir -p "$d" "$out"
