@@ -1,0 +1,41 @@
+name: Infinite Worlds clean Android preview multi-reply QA
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-android-offline-session.yml]
+permissions:
+  contents: read
+jobs:
+  session:
+    if: ${{ github.event.created == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify three real replies from one model selection
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=.github/iw-android-offline-session/payload.tgz
+          printf '%s  %s\n' 'ec8863551fcd2705f613a717d54aba6d9ccaf502c6cb85a4a0b02037e0428986' "$archive" | sha256sum -c -
+          d="$RUNNER_TEMP/iw-preview-session"
+          out="$RUNNER_TEMP/iw-preview-session-evidence"
+          mkdir -p "$d" "$out"
+          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
+          bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/iw-android-home"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          tar --extract --gzip --no-same-owner --file="$archive" --directory="$d"
+          bash "$d/run.sh" "$out" |& tee "$out/run-log.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-offline-session-evidence
+          path: |
+            ${{ runner.temp }}/iw-preview-session-evidence/
+            !${{ runner.temp }}/iw-preview-session-evidence/*.apk
+            !${{ runner.temp }}/iw-preview-session-evidence/*.idsig
+          retention-days: 7
