@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           archive=.github/iw-android-offline-save-preview/payload.tgz
-          printf '%s  %s\n' '1d90eca58b2d160c880e6f495756590c3da18f224fe992bc85866e83a333081d' "$archive" | sha256sum -c -
+          printf '%s  %s\n' '6267e1ec98cf410f1bd95f435ded51c394036f46d745712eeae07077d5158aea' "$archive" | sha256sum -c -
           d="$RUNNER_TEMP/iw-preview-storage"
           out="$RUNNER_TEMP/iw-preview-storage-evidence"
           mkdir -p "$d" "$out"
