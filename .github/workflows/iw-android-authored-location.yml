@@ -2,7 +2,7 @@ name: Infinite Worlds Android authored location QA
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
-    paths: [.github/workflows/iw-android-authored-location.yml]
+    paths: [.github/workflows/iw-android-authored-location.yml, .github/iw-android-native-opening/location-qa.sh, .github/iw-android-native-opening/location.patch]
 permissions:
   contents: read
 jobs:

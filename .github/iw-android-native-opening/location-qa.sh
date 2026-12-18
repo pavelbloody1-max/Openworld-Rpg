@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 d=$1; out=$2; cd "$d"
 sha256sum -c SOURCE.sha256
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 patch --batch --forward --fuzz=0 -p1 -d "$d/assets" < "$root/location.patch"
 printf '%s  %s\n' 116be17eb56742518c4a866622ebc6a1b62ac50d27157f5aaf1c923b24f5b439 "$d/assets/game/session.js" | sha256sum -c -
 python3 "$root/use-sync-export.py" "$d"
