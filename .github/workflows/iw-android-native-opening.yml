@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           archive=.github/iw-android-native-opening/payload.tgz
-          printf '%s  %s\n' '03fd70621143f69fdefcd3385cf75c674ed16dd02acff53f2ae12f52700bfd65' "$archive" | sha256sum -c -
+          printf '%s  %s\n' 'a040247b7471e5704cb02e6813b0f383dfd78a32680901bc8983fb1af68399f2' "$archive" | sha256sum -c -
           d="$RUNNER_TEMP/iw-native-opening"
           out="$RUNNER_TEMP/iw-native-opening-evidence"
           mkdir -p "$d" "$out"
