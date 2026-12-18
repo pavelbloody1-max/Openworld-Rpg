@@ -1,0 +1,93 @@
+--- a/app.js
++++ b/app.js
+@@ -1,5 +1,5 @@
+ import {availableAndroidSave} from './ui/android-save-port.js';
+-import {availableNPCOpinion,availableOpeningResident} from './ui/offline-opinion-port.js';
++import {availableNPCOpinion,availableOpeningResident,availableSceneBeat} from './ui/offline-opinion-port.js';
+ import { hydrateIcons, icon } from './icons.js';
+ import { genres, difficulties, itemIds, itemInfo, skillLabels } from './game/catalog.js';
+ import { heroName } from './game/character.js';
+@@ -202,11 +202,12 @@
+   const action=input.value.trim();
+   if(!action||!state?.hero.alive||state.succession?.closed||running||loadingWorld)return;
+   const npcReply=settings.mode==='rules'?availableNPCOpinion():null;
++  const sceneBeat=settings.mode==='rules'?availableSceneBeat():null;
+   running=true;
+   $('turn-status').textContent=(!npcReply&&settings.mode==='rules')?'Обработка…':'Ожидаем модель…';
+   setPlaying(true);
+   try{
+-    const advanced=await playTurn(state,action,{history,ai:createAI(settings),npcReply});
++    const advanced=await playTurn(state,action,{history,ai:createAI(settings),npcReply,sceneBeat,sceneBeatTimeoutMs:25000});
+     await library.append(advanced.state,advanced.entry,state.revision);
+     state=advanced.state;
+     history.push(advanced.entry);
+--- a/ui/offline-opinion-port.js
++++ b/ui/offline-opinion-port.js
+@@ -42,6 +42,22 @@
+   } finally {signal?.removeEventListener('abort',abort);}
+  };
+ };
++export const availableSceneBeat=()=>{
++ const link=active;
++ if(!link)return null;
++ return async (payload,{signal}={})=>{
++  // Do not spend a native request on unqualified inspect actions.
++  if(payload?.focus==='general')return null;
++  if(active!==link||signal?.aborted)throw new Error('Offline model unavailable');
++  const abort=()=>{if(active===link)dispose();};
++  signal?.addEventListener('abort',abort,{once:true});
++  try {
++   const choice=await link.request('scene',JSON.stringify(payload));
++   if(active!==link||signal?.aborted)throw new Error('Offline model unavailable');
++   return choice;
++  } finally {signal?.removeEventListener('abort',abort);}
++ };
++};
+ if(location.origin===origin){
+  window.addEventListener('message',event=>{
+   if(!['IW_PORT_V1','IW_PORT_V1_READY','IW_PORT_V1_DONE'].includes(event.data)||
+--- a/game/scene-beat.js
++++ b/game/scene-beat.js
+@@ -10,7 +10,7 @@
+ ]);
+ 
+ // Read engine-owned facts, not raw user text, lore, location descriptions or NPC knowledge.
+-export async function groundedSceneBeat(provider,state,action) {
++export async function groundedSceneBeat(provider,state,action,timeoutMs=4000) {
+   const weather=weatherLines.get(state.weather);
+   if(!weather)return '';
+   const time=clock(state.time);
+@@ -30,11 +30,12 @@
+     promiseLine='Открытое обещание, получатель: '+contact.name+'.';
+   }
+   const controller=new AbortController();
++  const timeout=Number.isInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=25000?timeoutMs:4000;
+   let deadline;
+   try {
+     const choice=await Promise.race([
+       Promise.resolve().then(()=>provider({focus,choices:{...choices}},{signal:controller.signal})),
+-      new Promise(resolve=>{deadline=setTimeout(()=>{controller.abort();resolve(null);},4000);})
++      new Promise(resolve=>{deadline=setTimeout(()=>{controller.abort();resolve(null);},timeout);})
+     ]);
+     if(choice==='C')return promiseLine;
+     if(choice!=='A'&&choice!=='B'||wantsPromise)return '';
+--- a/game/session.js
++++ b/game/session.js
+@@ -122,7 +122,7 @@
+   } finally {clearTimeout(deadline);}
+ }
+ 
+-export async function playTurn(before, input, {history=[],ai=null,worldSimulation,onBirthDiagnostic,dialogueTarget=null,npcReply=null,sceneBeat=null}={}) {
++export async function playTurn(before, input, {history=[],ai=null,worldSimulation,onBirthDiagnostic,dialogueTarget=null,npcReply=null,sceneBeat=null,sceneBeatTimeoutMs}={}) {
+   validateState(before,worldSimulation);
+   const action=cleanText(input,1500);
+   if(!action)throw Error('Опишите действие.');
+@@ -215,7 +215,7 @@
+   }
+   if(!ai&&typeof sceneBeat==='function'&&state.hero.alive&&intents.length===1
+     &&results.length===1&&results[0].type==='inspect'&&results[0].ok){
+-    flavor=await groundedSceneBeat(sceneBeat,state,action);
++    flavor=await groundedSceneBeat(sceneBeat,state,action,sceneBeatTimeoutMs);
+     narrated=Boolean(flavor);
+   }
+   const entry={

@@ -1,0 +1,138 @@
+--- a/PortActivity.java
++++ b/PortActivity.java
+@@ -68,6 +68,7 @@
+     private static final long MODEL_SIZE=2497280640L;
+     private static final String MODEL_SHA="ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328";
+     private static native byte[] decodeVerifiedOpinion(String privatePath,byte[] prompt);
++    private static native byte[] decodeVerifiedScene(String privatePath,byte[] prompt,boolean promise);
+     private static native byte[] decodeVerifiedOpening(String privatePath,byte[] prompt);
+     private static native void closeDecoder();
+ 
+@@ -272,23 +273,25 @@
+             if(raw==null||raw.length()>25000)return;
+             JSONObject value=new JSONObject(raw);
+             Object key=value.opt("id"),version=value.opt("v"),prompt=value.opt("prompt"),kind=value.opt("kind");
+-            final boolean opinion="opinion".equals(kind), opening="opening".equals(kind);
++            final boolean opinion="opinion".equals(kind), opening="opening".equals(kind), scene="scene".equals(kind);
+             if(value.length()!=4||!(key instanceof Integer)||!(version instanceof Integer)||
+-               (Integer)version!=1||(!opinion&&!opening)||!(prompt instanceof String))return;
++               (Integer)version!=1||(!opinion&&!opening&&!scene)||!(prompt instanceof String))return;
+             int id=(Integer)key;
+             byte[] data=((String)prompt).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+-            if(id<1||data.length<1||data.length>(opening?48:1400)||busy||
+-               !(opening?openingInput((String)prompt):opinionInput((String)prompt)))return;
++            final int sceneCount=scene?SceneChoice.input((String)prompt):0;
++            if(id<1||data.length<1||data.length>(opening?48:scene?300:1400)||busy||
++               !(opening?openingInput((String)prompt):scene?sceneCount>0:opinionInput((String)prompt)))return;
+             final File selected=model;
+             if(selected==null){reply(port,id,null);return;}
+             if(!session.accept(id)){reply(port,id,null);return;}
+             final boolean last=!session.canContinue();
+             pick.removeCallbacks(idleModel);pick.setEnabled(false);
+-            Log.i("IWPortProbe",opening?"PORT_OPENING_ACCEPTED":"PORT_OPINION_ACCEPTED");
++            Log.i("IWPortProbe",opening?"PORT_OPENING_ACCEPTED":scene?"PORT_SCENE_ACCEPTED":"PORT_OPINION_ACCEPTED");
+             busy=true;
+             new Thread(()->{
+                 String result;
+                 try{result=opening?strictOpening(decodeVerifiedOpening(selected.getAbsolutePath(),data))
++                    :scene?SceneChoice.output(decodeVerifiedScene(selected.getAbsolutePath(),data,sceneCount==3),sceneCount==3)
+                     :strictOpinion(decodeVerifiedOpinion(selected.getAbsolutePath(),data));}
+                 catch(LinkageError problem){result=null;}
+                 final String decoded=result;
+@@ -307,7 +310,7 @@
+                         if(web!=null){pick.setText(PICK_TEXT);pick.setEnabled(true);}
+                         return;
+                     }
+-                    if(decoded!=null)Log.i("IWPortProbe",opening?"PORT_OPENING_READY":"PORT_OPINION_READY");
++                    if(decoded!=null)Log.i("IWPortProbe",opening?"PORT_OPENING_READY":scene?"PORT_SCENE_READY":"PORT_OPINION_READY");
+                     reply(port,id,decoded);
+                     if(done){
+                         pick.setText(PICK_TEXT);
+--- a/probe.cpp
++++ b/probe.cpp
+@@ -43,10 +43,10 @@
+     active.reset();
+ }
+ 
+-static jbyteArray decodeCompact(JNIEnv *e,jstring path,jbyteArray input,bool opening){
++static jbyteArray decodeCompact(JNIEnv *e,jstring path,jbyteArray input,bool opening,int scene_choices=0){
+     if(!path||!input)return nullptr;
+     auto length=e->GetArrayLength(input);
+-    if(length<1||length>(opening?48:1400))return nullptr;
++    if(length<1||length>(opening?48:scene_choices?300:1400))return nullptr;
+     const char* p=e->GetStringUTFChars(path,nullptr);
+     if(!p)return nullptr;
+     try{
+@@ -72,7 +72,9 @@
+         constexpr int opinion_threads = 5;
+ #endif
+         __android_log_print(ANDROID_LOG_INFO,"IWPortProbe","PORT_OPINION_THREADS %d",opinion_threads);
+-        auto answer=opinion(*active,std::string(raw,length),timing,opinion_threads,70000,opening);
++        const int budget=scene_choices?static_cast<int>(22000-RecallTiming::ms(start,loaded)):70000;
++        if(budget<=0)return nullptr;
++        auto answer=opinion(*active,std::string(raw,length),timing,opinion_threads,budget,opening,scene_choices);
+         if(answer.empty()||answer.size()>650){__android_log_print(ANDROID_LOG_INFO,"IWPortProbe","PORT_OPINION_REJECTED");return nullptr;}
+         auto result=e->NewByteArray(static_cast<jsize>(answer.size()));
+         if(!result)return nullptr;
+@@ -94,3 +96,8 @@
+ Java_com_infiniteworlds_portprobe_PortActivity_decodeVerifiedOpening(JNIEnv *e,jclass,jstring path,jbyteArray input){
+     return decodeCompact(e,path,input,true);
+ }
++
++extern "C" JNIEXPORT jbyteArray JNICALL
++Java_com_infiniteworlds_portprobe_PortActivity_decodeVerifiedScene(JNIEnv *e,jclass,jstring path,jbyteArray input,jboolean promise){
++    return decodeCompact(e,path,input,false,promise?3:2);
++}
+--- a/opinion.h
++++ b/opinion.h
+@@ -1,6 +1,6 @@
+ #pragma once
+ #include "decode.h"
+-static std::string opinion(RecallDecoder& d,const std::string& data,RecallTiming& timing,int threads,int budget_ms=70000,bool opening=false) {
++static std::string opinion(RecallDecoder& d,const std::string& data,RecallTiming& timing,int threads,int budget_ms=70000,bool opening=false,int scene_choices=0) {
+     if(!d.model||data.empty()||data.size()>1400||data.find('\0')!=std::string::npos)return {};
+     const auto start=RecallTiming::Clock::now();
+     const auto cutoff=start+std::chrono::milliseconds(budget_ms);
+@@ -12,7 +12,7 @@
+     };
+     auto* v=llama_model_get_vocab(d.model.get());
+     std::vector<llama_token> prompt;
+-    const auto *system=opening?"Придумай одно русское имя и фамилию для взрослого местного жителя мира указанного жанра. Не добавляй биографию, роль, место, сюжет и другие поля. Запиши имя и фамилию вместе, в одном поле name. Ответь только JSON.":"Ты NPC. Ответь на весь вопрос, включая условия. Мнение: opinion, законченное русское предложение до 85 знаков. Если спрашивают о неизвестном факте: unknown с пустым reply. Не додумывай.";
++    const auto *system=scene_choices?"Выбери только букву подходящей детали сцены. A — погода, B — время, C — обещание (если есть). Для general выбери заметную деталь. Не пиши ничего кроме буквы.":opening?"Придумай одно русское имя и фамилию для взрослого местного жителя мира указанного жанра. Не добавляй биографию, роль, место, сюжет и другие поля. Запиши имя и фамилию вместе, в одном поле name. Ответь только JSON.":"Ты NPC. Ответь на весь вопрос, включая условия. Мнение: opinion, законченное русское предложение до 85 знаков. Если спрашивают о неизвестном факте: unknown с пустым reply. Не додумывай.";
+     if(!d.add(v,"<|im_start|>system\n",true,prompt)||!d.add(v,system,false,prompt)||
+        !d.add(v,"<|im_end|>\n<|im_start|>user\n",true,prompt)||!d.add(v,data,false,prompt)||
+        !d.add(v,"<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",true,prompt)||prompt.size()>300)return {};
+@@ -23,7 +23,7 @@
+     p.abort_callback_data=&deadline;
+     std::unique_ptr<llama_context,decltype(&llama_free)> c(llama_init_from_model(d.model.get(),p),llama_free);
+     std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> s(llama_sampler_chain_init(llama_sampler_chain_default_params()),llama_sampler_free);
+-    const auto *g=opening?R"GBNF(root ::= "{\"name\":\"" [А-ЯЁ] [а-яё]{1,22} " " [А-ЯЁ] [а-яё]{1,24} "\"}"
++    const auto *g=scene_choices==3?"root ::= [ABC]":scene_choices==2?"root ::= [AB]":opening?R"GBNF(root ::= "{\"name\":\"" [А-ЯЁ] [а-яё]{1,22} " " [А-ЯЁ] [а-яё]{1,24} "\"}"
+ )GBNF":R"GBNF(root ::= "{" "\"kind\":" ( "\"unknown\",\"reply\":\"\"" | "\"opinion\",\"reply\":\"" [^"\\\x00-\x1F]{1,100} "\"" ) "}"
+ )GBNF";
+     auto *grammar=llama_sampler_init_grammar(v,g,"root");
+@@ -58,6 +58,10 @@
+         ++timing.output_tokens;
+         char buf[128];const int n=llama_token_to_piece(v,token,buf,sizeof(buf),0,false);
+         if(n<=0||out.size()+n>650)return failure("piece-error",n);
++        if(scene_choices){
++            timing.decode_ms=RecallTiming::ms(decoded);
++            return n==1&&(buf[0]=='A'||buf[0]=='B'||(scene_choices==3&&buf[0]=='C'))?std::string(buf,1):std::string{};
++        }
+         out.append(buf,n);
+         const auto forward=RecallTiming::Clock::now();
+         const int status=llama_decode(c.get(),llama_batch_get_one(&token,1));
+--- a/run.sh
++++ b/run.sh
+@@ -75,8 +75,9 @@
+   sha256sum "$binary" >> "$out/libraries-sha256.txt"
+ done
+ tools="$sdk/build-tools/35.0.0"; android="$sdk/platforms/android-35/android.jar"
+-javac --release 8 -encoding UTF-8 -classpath "$android" -d classes PortActivity.java OfflineSession.java
+-javac --release 8 -encoding UTF-8 -cp classes -d "$d/test-classes" OfflineSessionCheck.java
++javac --release 8 -encoding UTF-8 -classpath "$android" -d classes PortActivity.java OfflineSession.java SceneChoice.java
++javac --release 8 -encoding UTF-8 -cp classes -d "$d/test-classes" OfflineSessionCheck.java SceneChoiceCheck.java
++java -cp classes:"$d/test-classes" com.infiniteworlds.portprobe.SceneChoiceCheck
+ java -cp "classes:$d/test-classes" com.infiniteworlds.portprobe.OfflineSessionCheck
+ node verify-save-port.mjs
+ "$tools/d8" --min-api 28 --lib "$android" --output dex classes/com/infiniteworlds/portprobe/*.class
