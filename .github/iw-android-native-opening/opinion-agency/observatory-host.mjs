@@ -24,7 +24,7 @@ try {
     authoredStart:true,description:premise,location});
   const npc=state.npcs.find(n=>n.location===state.hero.location);
   const history=[entry];
-  const action='Говорю с «'+npc.name+'»: Что ты думаешь о ремонте треснувшей линзы до открытия обсерватории?';
+  const action='Говорю с «'+npc.name+'»: Что ты думаешь о ремонте треснувшей линзы, если открывать обсерваторию до ремонта запрещено?';
   const baseline=await playTurn(state,action,{history});
   assert.equal(baseline.entry.results[0].npc,npc.id);
   assert.equal(baseline.entry.results[0].ok,true);
@@ -33,6 +33,7 @@ try {
     calls++;
     assert.deepEqual(Object.keys(payload).sort(),['heard','speaker']);
     assert.match(payload.heard,/ремонте треснувшей линзы/u);
+    assert.match(payload.heard,/до ремонта запрещено/u);
     assert.doesNotMatch(JSON.stringify(payload),/шкаф|картой|запасную|Северная башня/iu);
     const p=join(work,'prompt'),g=join(work,'opinion.gbnf');
     writeFileSync(g,grammar+'\n');
@@ -54,7 +55,12 @@ try {
   assert.equal(reopened.state.world.description,premise);
   assert.equal(live.entry.engine,'model',JSON.stringify({raw,notice:live.entry.notice}));
   assert.match(live.entry.flavor,/линз|ст[её]кл/iu);
-  assert.match(live.entry.flavor,/замен|ремонт|почин|исправ|провер|восстанов/iu);
+  const opinion=JSON.parse(raw).reply;
+  const repair=/(?:замен|ремонт|почин|исправ|восстанов)/iu;
+  assert.match(opinion,repair);
+  // A vocabulary match alone can be green for the opposite of the player's condition.
+  assert.doesNotMatch(opinion,/(?:отлож|перенес|перенос|подожд|повремен)[^.!?]{0,60}(?:открыти|откроет)|после открыти[^.!?]{0,40}(?:замен|ремонт|почин|исправ|восстанов)|откры[^.!?]{0,36}(?:без ремонта|до ремонта)/iu);
+  assert.match(opinion,/(?:сначала|сперва)[^.!?]{0,48}(?:замен|ремонт|почин|исправ|восстанов)|(?:замен|ремонт|почин|исправ|восстанов)[^.!?]{0,48}(?:перед открыти|до открыти)|откры[^.!?]{0,36}(?:только после|после)[^.!?]{0,22}(?:замен|ремонт|почин|исправ|восстанов)/iu);
   assert.doesNotMatch(live.entry.flavor,/шкаф|картой|спрят/iu);
   assert.equal(reopened.history.at(-1).flavor,live.entry.flavor);
   console.log(JSON.stringify({checkpoint:'accepted',scope:'host-linux-not-android',calls,exactRulesState:true,

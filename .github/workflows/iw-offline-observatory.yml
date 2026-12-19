@@ -31,6 +31,7 @@ jobs:
           patch --batch --forward --fuzz=0 -p1 -i "$root/opinion-agency/narrative.patch"
           cp "$root/opinion-agency/"*.mjs .
           node --test opinion-agency.test.mjs scene-native-contract.test.mjs |& tee "$out/contracts.txt"
+          patch --batch --forward --fuzz=0 -p1 -d "$stage" -i "$root/opinion-agency/opinion-constraint.patch"
           cd "$RUNNER_TEMP"
           rev=36a7a6589cf5ea15ae936cd840d4600608eb0e1e
           curl --proto '=https' -fLsS --max-time 120 "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$rev" -o source.tgz
