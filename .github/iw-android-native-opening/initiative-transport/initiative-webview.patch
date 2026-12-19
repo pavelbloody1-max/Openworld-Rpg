@@ -1,0 +1,58 @@
+--- a/ui/offline-inference-port.js
++++ b/ui/offline-inference-port.js
+@@ -2,10 +2,13 @@
+ // QA-only endpoint for a MessagePort transferred by the packaged Android
+ // host to its exact HTTPS asset origin. This module does not obtain a port,
+ // call fetch, touch persistence, or execute model data as code.
+-const kinds=new Set(['opening','turn','opinion','scene','quest']);
++const kinds=new Set(['opening','turn','opinion','scene','quest','initiative']);
+ // Quest guidance sends no labels, player text or world state.
+ const questInput='{"task":"choose-quest-clue","options":["inspect","explore"]}';
+ const questOutput=text=>text==='inspect'||text==='explore';
++// Initiative can request a choice without disclosing any in-world details.
++const initiativeInput='{"event":"npc-initiative","options":["quiet","ask-promise"]}';
++const initiativeOutput=text=>text==='quiet'||text==='ask-promise';
+ const err=message=>new Error(message);
+ const shape=(value, keys)=>value!==null && typeof value==='object' &&
+  !Array.isArray(value) && Object.keys(value).length===keys.length &&
+@@ -64,7 +67,7 @@
+   if(!m||m.v!==1||m.id!==pending.id)return;
+   if(m.ok===true&&shape(m,['v','id','ok','text'])&&typeof m.text==='string'&&
+      m.text.length<=4096&&m.text.trim()&&(pending.kind!=='opinion'||opinionOutput(m.text))){
+-   if(pending.kind==='opening'&&!openingOutput(m.text)||pending.kind==='scene'&&!(m.text==='A'||m.text==='B'||m.text==='C'&&pending.scenePromise)||pending.kind==='quest'&&!questOutput(m.text))finish('Invalid response');
++   if(pending.kind==='opening'&&!openingOutput(m.text)||pending.kind==='scene'&&!(m.text==='A'||m.text==='B'||m.text==='C'&&pending.scenePromise)||pending.kind==='quest'&&!questOutput(m.text)||pending.kind==='initiative'&&!initiativeOutput(m.text))finish('Invalid response');
+    else finish(null,m.text);
+   }
+   if(m.ok===false&&shape(m,['v','id','ok','error'])&&m.error==='unavailable')finish('Unavailable');
+@@ -83,7 +86,7 @@
+  return {
+   async request(kind,prompt){
+    if(closed)throw err('Closed');
+-   if(!kinds.has(kind)||typeof prompt!=='string'||!prompt.trim()||prompt.length>8192||(kind==='opinion'&&!opinionInput(prompt))||(kind==='opening'&&!openingInput(prompt))||(kind==='scene'&&!sceneInput(prompt))||(kind==='quest'&&prompt!==questInput))throw err('Invalid request');
++   if(!kinds.has(kind)||typeof prompt!=='string'||!prompt.trim()||prompt.length>8192||(kind==='opinion'&&!opinionInput(prompt))||(kind==='opening'&&!openingInput(prompt))||(kind==='scene'&&!sceneInput(prompt))||(kind==='quest'&&prompt!==questInput)||(kind==='initiative'&&prompt!==initiativeInput))throw err('Invalid request');
+    if(pending)throw err('Busy');
+    if(next>=Number.MAX_SAFE_INTEGER){close();throw err('Closed')}
+    const id=++next;
+--- a/ui/offline-opinion-port.js
++++ b/ui/offline-opinion-port.js
+@@ -72,6 +72,20 @@
+   } finally {signal?.removeEventListener('abort',abort);}
+  };
+ };
++export const availableNpcInitiative=()=>{
++ const link=active;
++ if(!link)return null;
++ return async (payload,{signal}={})=>{
++  if(active!==link||signal?.aborted)throw new Error('Offline model unavailable');
++  const abort=()=>{if(active===link)dispose();};
++  signal?.addEventListener('abort',abort,{once:true});
++  try {
++   const choice=await link.request('initiative',JSON.stringify(payload));
++   if(active!==link||signal?.aborted)throw new Error('Offline model unavailable');
++   return choice;
++  } finally {signal?.removeEventListener('abort',abort);}
++ };
++};
+ if(location.origin===origin){
+  window.addEventListener('message',event=>{
+   if(!['IW_PORT_V1','IW_PORT_V1_READY','IW_PORT_V1_DONE'].includes(event.data)||
