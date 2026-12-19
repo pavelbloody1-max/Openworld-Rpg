@@ -1,0 +1,28 @@
+--- a/game/session.js
++++ b/game/session.js
+@@ -1,5 +1,6 @@
+ import { requestOpeningResident } from './opening-resident.js';
+ import { groundedSceneBeat } from './scene-beat.js';
++import { groundedQuestAdvice } from './quest-advice.js';
+ import { worldState, here } from './world.js';
+ import { byId, cleanText, normalize, npcNameKey } from './util.js';
+ import { validateState, validateEntry, validateTransition } from './validation.js';
+@@ -122,7 +123,7 @@
+   } finally {clearTimeout(deadline);}
+ }
+ 
+-export async function playTurn(before, input, {history=[],ai=null,worldSimulation,onBirthDiagnostic,dialogueTarget=null,npcReply=null,sceneBeat=null,sceneBeatTimeoutMs}={}) {
++export async function playTurn(before, input, {history=[],ai=null,worldSimulation,onBirthDiagnostic,dialogueTarget=null,npcReply=null,sceneBeat=null,sceneBeatTimeoutMs,questAdvice=null,questAdviceTimeoutMs}={}) {
+   validateState(before,worldSimulation);
+   const action=cleanText(input,1500);
+   if(!action)throw Error('Опишите действие.');
+@@ -218,6 +219,9 @@
+     flavor=await groundedSceneBeat(sceneBeat,state,action,sceneBeatTimeoutMs);
+     narrated=Boolean(flavor);
+   }
++  if(!ai&&!npcReply&&typeof questAdvice==='function'&&results.length===1&&spokenLine){
++    options=await groundedQuestAdvice(questAdvice,state,{result:results[0],spokenLine,options,timeoutMs:questAdviceTimeoutMs});
++  }
+   const entry={
+     campaignId:state.id,revision:state.revision,time:state.time,actorId:state.hero.id,action,
+     title:results.length===1?(resultTitle[results[0].type]??'Ход'):'Последствия ваших действий',
