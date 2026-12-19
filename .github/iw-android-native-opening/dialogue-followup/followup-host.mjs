@@ -19,9 +19,11 @@ async function heard(state,history,npc,theme){
    state=baseline.state;history.push(baseline.entry);
    continue;
   }
-  let witness;
+  let witness, calls=0;
   const actual=await playTurn(state,input,{history,followupTimeoutMs:25000,followup:async(plan,{signal})=>{
-   const expectedTopics=theme==='promise-recall'?['local-news','inspect','promise-recall']:['local-news','inspect'];
+   calls++;
+   assert.equal(theme,'promise-recall','The plain fallback must not call a model');
+   const expectedTopics=['local-news','promise-recall'];
    assert.deepEqual(plan,{event:'accepted-dialogue',topics:expectedTopics});
    const spec=JSON.stringify(plan);
    assert.doesNotMatch(spec,/Ивар|Мара|письмо|дверь|ненадолго/iu);
@@ -37,7 +39,8 @@ async function heard(state,history,npc,theme){
    console.log(JSON.stringify(witness));
    return choice;
   }});
-  assert.equal(witness?.choice,theme,JSON.stringify(witness));
+  if(theme==='promise-recall')assert.equal(witness?.choice,theme,JSON.stringify(witness));
+  assert.equal(calls,theme==='promise-recall'?1:0);
   assert.deepEqual(actual.state,baseline.state);
   assert.deepEqual({...actual.entry,suggestions:baseline.entry.suggestions},baseline.entry);
   const desired=theme==='promise-recall'?'Напомни, что я тебе обещал.':'Что нового в этих местах?';
@@ -47,7 +50,7 @@ async function heard(state,history,npc,theme){
   assert.equal(await encodeSave(restored.state,restored.history),encoded);
   const manual=await playTurn(restored.state,actual.entry.suggestions[2],{history:restored.history});
   assert.equal(manual.entry.results[0].npc,npc.id);
-  console.log(JSON.stringify({theme,recipient:npc.id,rendered:actual.entry.suggestions[2],exactRoundTrip:true,manualTarget:manual.entry.results[0].npc}));
+  console.log(JSON.stringify({theme,modelCalls:calls,recipient:npc.id,rendered:actual.entry.suggestions[2],exactRoundTrip:true,manualTarget:manual.entry.results[0].npc}));
   return {state:actual.state,history:[...history,actual.entry]};
  }
  throw Error('Fixture had no accepted conversation');

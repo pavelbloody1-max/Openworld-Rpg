@@ -25,7 +25,7 @@ test('offer a playable next question to the one recipient without passing privat
  const {state,history,recipient}=await setup();
  const packets=[];
  const {baseline,advanced}=await spoken(state,history,recipient,{followup:plan=>{packets.push(plan);return 'promise-recall';}});
- assert.deepEqual(packets,[{event:'accepted-dialogue',topics:['local-news','inspect','promise-recall']}]);
+ assert.deepEqual(packets,[{event:'accepted-dialogue',topics:['local-news','promise-recall']}]);
  assert.doesNotMatch(JSON.stringify(packets),/Ивар|письмо|дверь|ненадолго/iu);
  assert.deepEqual(advanced.state,baseline.state);
  const candidate='Говорю с «'+recipient.name+'»: Напомни, что я тебе обещал.';
@@ -38,7 +38,7 @@ test('offer a playable next question to the one recipient without passing privat
  const replay=await playTurn(advanced.state,candidate,{history:[...history,advanced.entry]});
  assert.equal(replay.entry.results[0].npc,recipient.id);
 });
-test('other character does not receive promise topic and impossible proposals are ignored',async()=>{
+test('other character gets a rules-only local question without invoking the model',async()=>{
  const {state,history,recipient}=await setup();
  const other=state.npcs.find(n=>n.id!==recipient.id);
  const place=state.locations.find(p=>p.id===other.location);
@@ -46,12 +46,14 @@ test('other character does not receive promise topic and impossible proposals ar
  assert.equal(move.state.hero.location,place.id);
  const options=[];
  const {baseline,advanced}=await spoken(move.state,[...history,move.entry],other,{followup:plan=>{options.push(plan);return 'promise-recall';}});
- assert.deepEqual(options,[{event:'accepted-dialogue',topics:['local-news','inspect']}]);
- assert.deepEqual(advanced,baseline);
+ assert.deepEqual(options,[]);
+ assert.equal(advanced.entry.suggestions[2],'Говорю с «'+other.name+'»: Что нового в этих местах?');
+ assert.equal(parseAction(advanced.state,advanced.entry.suggestions[2])[0].target,other.id);
+ assert.deepEqual({...advanced,entry:{...advanced.entry,suggestions:baseline.entry.suggestions}},baseline);
 });
 test('discard model-written actions, off-topic values and canceled/failed dialogue',async()=>{
  const {state,history,recipient}=await setup();
- for(const wrong of ['promise-recall\n','Говорю с «Мара Рун»: Напомни, что я тебе обещал.','__proto__',{}]){
+ for(const wrong of ['promise-recall\n','Говорю с «Мара Рун»: Напомни, что я тебе обещал.','inspect','__proto__',{}]){
   const {baseline,advanced}=await spoken(state,[...history],recipient,{followup:()=>wrong});
   assert.deepEqual(advanced,baseline);
  }

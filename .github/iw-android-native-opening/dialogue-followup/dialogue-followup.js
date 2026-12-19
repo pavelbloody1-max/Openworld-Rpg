@@ -8,7 +8,7 @@ export async function groundedDialogueFollowup(provider,state,result,options,tim
   const npc=state.npcs.find(n=>n.id===result.npc&&n.alive&&n.location===state.hero.location);
   if(!npc||!/^[^«»"\r\n:.!?]{1,60}$/u.test(npc.name))return null;
   const address='Говорю с «'+npc.name+'»: ';
-  const potential=new Map([['local-news',address+'Что нового в этих местах?'],['inspect','Осматриваю окрестности']]);
+  const potential=new Map([['local-news',address+'Что нового в этих местах?']]);
   const promises=state.obligations.filter(p=>p.npc===npc.id&&p.actorId===state.hero.id&&/^promise-\d+-\d+$/.test(p.id));
   const recall=address+'Напомни, что я тебе обещал.';
   if(promises.length===1&&promises[0].status==='open'&&
@@ -17,9 +17,12 @@ export async function groundedDialogueFollowup(provider,state,result,options,tim
 
   for(const [key,text] of potential){
     const intents=parseAction(state,text);
-    if(intents.length!==1||(key==='inspect'?intents[0].type!=='inspect':intents[0].type!=='talk'||intents[0].target!==npc.id))potential.delete(key);
+    if(options.includes(text)||intents.length!==1||intents[0].type!=='talk'||intents[0].target!==npc.id)potential.delete(key);
   }
-  if(potential.size<2)return null;
+  const insert=text=>[...options.slice(0,2),text,...options.slice(2)].slice(0,4);
+  if(!potential.size)return null;
+  // With only one distinct, legal topic, do not spend a generation.
+  if(potential.size===1)return insert(potential.values().next().value);
   // The model never gets the NPC name, player line, promise contents or IDs.
   const plan={event:'accepted-dialogue',topics:[...potential.keys()]};
   const controller=new AbortController();
@@ -31,9 +34,7 @@ export async function groundedDialogueFollowup(provider,state,result,options,tim
       new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},max);})
     ]);
     if(controller.signal.aborted||typeof key!=='string'||!potential.has(key))return null;
-    const candidate=potential.get(key);
-    if(options.includes(candidate))return null;
-    return [...options.slice(0,2),candidate,...options.slice(2)].slice(0,4);
+    return insert(potential.get(key));
   }catch{return null;}
   finally{clearTimeout(timer);}
 }
