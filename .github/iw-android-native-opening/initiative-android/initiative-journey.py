@@ -4,8 +4,13 @@ def select_model_from_downloads():
     downloads()
     for attempt in range(7):
         tree=dump()
-        assert any(n.get('package') in docs and n.get('resource-id','').endswith(':id/breadcrumb_text')
-                   and (same_label(n,'Downloads') or same_label(n,'Загрузки')) for n in tree), 'Not in Downloads'
+        # DocumentsUI collapses the breadcrumb on scroll; its Downloads section header remains.
+        def download_marker(n):
+            key=n.get('resource-id','')
+            return n.get('package') in docs and (
+                key.endswith(':id/breadcrumb_text') and any(same_label(n,x) for x in ('Downloads','Загрузки'))
+                or key.endswith(':id/header_title') and any(same_label(n,x) for x in ('Files in Downloads','Файлы в папке «Загрузки»')))
+        assert any(map(download_marker,tree)), 'Not in Downloads'
         matches=nodes(tree,docs,lambda n:is_exported_file(n,filename))
         assert len(matches)<=1,(filename,matches)
         if matches and 510<=matches[0][1]<matches[0][3]<=2260:
