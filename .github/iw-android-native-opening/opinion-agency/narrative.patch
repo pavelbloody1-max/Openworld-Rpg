@@ -1,0 +1,22 @@
+--- a/game/narrative.js
++++ b/game/narrative.js
+@@ -148,6 +148,10 @@
+ 
+ const phraseKey=text=>normalize(text).replace(/[.!?…]+$/u,'').trim();
+ 
++// An opinion can suggest an action, but cannot narrate the player doing it.
++// Check sentence and quote starts; conditional and optional clauses are not assertions.
++const directPlayerAction=/(?:^|[.!?…«“"])\s*(?:ты|вы)\s+(?:(?:сам[аи]?|уже|теперь|сейчас|сразу|вдруг)\s+){0,3}(?:открыва(?:ешь|ете)|закрыва(?:ешь|ете)|вход(?:ишь|ите)|выход(?:ишь|ите)|бер[её](?:шь|те)|клад[её](?:шь|те)|убира(?:ешь|ете)|уход(?:ишь|ите)|соглаша(?:ешься|етесь)|принима(?:ешь|ете)|отказыва(?:ешься|етесь))(?![\p{L}\p{M}])/iu;
++
+ export function modelNpcReply(value,state,npc,spokenLine) {
+   if(!value||Array.isArray(value)||Object.keys(value).sort().join(',')!=='kind,reply'
+       ||typeof value.reply!=='string'||value.reply.length>145)throw Error('Неверный формат реплики.');
+@@ -155,7 +159,7 @@
+   const reply=cleanText(value.reply,145);
+   const complete=reply.match(/^([\s\S]*[.!?…][»”"]?)(?:\s+[^.!?…]+)?$/u)?.[1];
+   if(value.kind!=='opinion'||!complete||/[\r\n]/u.test(reply)||!/[а-яё]{3,}/iu.test(complete)
+-      ||phraseKey(complete)===phraseKey(spokenLine)||stateClaim.test(complete)||familyClaim.test(complete)
++      ||phraseKey(complete)===phraseKey(spokenLine)||stateClaim.test(complete)||familyClaim.test(complete)||directPlayerAction.test(complete)
+       ||hasImposedOpeningAgency(complete.replace(/(?<![\p{L}\p{N}])я(?![\p{L}\p{N}])/giu,''))||!narrationLanguage(state,npc)(complete))
+     throw Error('Реплика персонажа не прошла проверку.');
+   return npc.name+' добавляет: «'+complete+'»';
