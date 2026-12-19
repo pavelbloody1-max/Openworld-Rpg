@@ -1,0 +1,53 @@
+name: Infinite Worlds Android offline NPC initiative QA
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-android-native-initiative.yml, .github/iw-android-native-opening/initiative-android/**]
+permissions:
+  contents: read
+jobs:
+  session:
+    if: ${{ github.event.created == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify private NPC initiative in two Android worlds
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=.github/iw-android-native-opening/payload.tgz
+          printf '%s  %s\n' 'a040247b7471e5704cb02e6813b0f383dfd78a32680901bc8983fb1af68399f2' "$archive" | sha256sum -c -
+          d="$RUNNER_TEMP/iw-native-opening"
+          out="$RUNNER_TEMP/iw-native-opening-evidence"
+          mkdir -p "$d" "$out"
+          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
+          bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/iw-android-home"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          tar --extract --gzip --no-same-owner --file="$archive" --directory="$d"
+          python3 .github/iw-android-native-opening/use-sync-export.py "$d"
+          python3 .github/iw-android-native-opening/promise-qa.py "$d"
+          python3 .github/iw-android-native-opening/scene-choice-qa.py "$d"
+          root=.github/iw-android-native-opening
+          python3 "$root/sustained-session/sustained-session-qa.py" "$d"
+          python3 "$root/quest-transport/activate-quest-android.py" "$d"
+          python3 "$root/initiative-android/activate-initiative.py" "$d"
+          g++ -std=c++17 -Wall -Wextra -Werror "$d/initiative-choice-check.cpp" -o "$d/initiative-check"
+          "$d/initiative-check"
+          node --test "$d/assets/"{scene-native-contract,quest-advice,quest-transport,initiative,initiative-port}.test.mjs |& tee "$out/contracts.txt"
+          bash "$d/run.sh" "$out" |& tee "$out/run-log.txt"
+          cp "$root/initiative-android/verify-initiative.mjs" "$d/assets/"
+          node "$d/assets/verify-initiative.mjs" "$out" |& tee "$out/rules-replay.jsonl"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-native-initiative-evidence
+          path: |
+            ${{ runner.temp }}/iw-native-opening-evidence/
+            !${{ runner.temp }}/iw-native-opening-evidence/*.apk
+            !${{ runner.temp }}/iw-native-opening-evidence/*.idsig
+          retention-days: 7

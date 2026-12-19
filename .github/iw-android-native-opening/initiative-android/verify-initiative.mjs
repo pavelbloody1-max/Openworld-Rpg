@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {decodeSave} from './game/save.js';
+import {playTurn} from './game/session.js';
+const out=process.argv[2];
+const read=name=>readFileSync(join(out,name),'utf8');
+const readSave=name=>decodeSave(read(name+'.json'));
+const w=JSON.parse(read('witness.json'));
+assert.ok(['quiet','ask-promise'].includes(w.choice));
+assert.equal(w.controlCalls,0);
+assert.equal(w.positiveCalls,1);
+assert.equal(w.positiveVisible,w.choice==='ask-promise');
+const logs=read('initiative-native.txt');
+const seen=(logs.match(/PORT_(?:INITIATIVE|QUEST|SCENE|OPENING|OPINION)_ACCEPTED/gu)??[]);
+assert.deepEqual(seen,['PORT_INITIATIVE_ACCEPTED']);
+assert.deepEqual([...logs.matchAll(/PORT_INITIATIVE_CHOICE (\S+)/gu)].map(m=>m[1]),[w.choice]);
+assert.equal(read('known-cold-after.json'),read('known-wait.json'));
+assert.equal(read('starter-restored.json'),read('starter-before.json'));
+const control=await readSave('control-cold-before'), known=await readSave('known-cold-before');
+assert.deepEqual(control,await readSave('control-fresh'));
+assert.deepEqual(known,await readSave('known-taught'));
+assert.notEqual(control.state.id,known.state.id);
+assert.equal(control.state.world.description,known.state.world.description);
+assert.equal(control.state.obligations.length,0);
+assert.equal(known.state.obligations.length,1);
+const [p]=known.state.obligations;
+const npc=known.state.npcs.find(n=>n.id===p.npc);
+assert.equal(npc.name,w.resident);
+assert.equal(npc.location,known.state.hero.location);
+assert.equal(p.actorId,known.state.hero.id);
+assert.equal(p.status,'open');
+assert.ok(npc.memories.some(m=>m.actorId===p.actorId&&m.text==='Обещание: '+p.detail));
+for(const [base,file,flavor] of [[control,'control-wait',''],[known,'known-wait',
+   w.choice==='ask-promise'?npc.name+' спрашивает: «Ваше обещание ещё в силе?»':'']]){
+ const actual=await readSave(file);
+ const step=await playTurn(base.state,'Жду',{history:base.history});
+ assert.equal(step.entry.results[0].type,'wait');
+ assert.deepEqual(actual.state,step.state);
+ assert.deepEqual(actual.history,[...base.history,{...step.entry,flavor,engine:flavor?'model':'rules'}]);
+}
+console.log(JSON.stringify({exactControlRulesState:true,exactKnownRulesState:true,exactCold:true,oldWorldUnchanged:true,choice:w.choice}));
