@@ -1,3 +1,22 @@
+def select_model_from_downloads():
+    filename='iw-valid.gguf'
+    assert adb('shell','stat','-c','%s','/sdcard/Download/'+filename)=='2497280640'
+    downloads()
+    for attempt in range(7):
+        tree=dump()
+        assert any(n.get('package') in docs and n.get('resource-id','').endswith(':id/breadcrumb_text')
+                   and (same_label(n,'Downloads') or same_label(n,'Загрузки')) for n in tree), 'Not in Downloads'
+        matches=nodes(tree,docs,lambda n:is_exported_file(n,filename))
+        assert len(matches)<=1,(filename,matches)
+        if matches and 510<=matches[0][1]<matches[0][3]<=2260:
+            retain('model-picker')
+            tap(matches[0])
+            return
+        if attempt==6:break
+        retain('model-picker-scroll-'+str(attempt))
+        adb('shell','input','swipe','550','1880','550','845','300')
+    raise TimeoutError('Exact model file not visible after bounded Downloads scroll')
+
 def resume_world(name):
     for _ in range(7):
         tree=dump()
@@ -92,7 +111,7 @@ def main():
     adventure()
     adb('logcat','-c')
     tap(model_button('Выбрать офлайн-модель'))
-    select_in_picker('iw-valid.gguf','model-picker')
+    select_model_from_downloads()
     wait_log(r'PORT_MODEL_VERIFIED bytes=2497280640','verified-model',120)
     row=turn('Жду','control-wait',control_cold,control_name)['history'][-1]
     assert row['engine']=='rules' and row['flavor']=='' and row['results'][0]['type']=='wait'
