@@ -2,7 +2,7 @@ name: Infinite Worlds ARM64 side-by-side QA package
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
-    paths: [.github/workflows/iw-android-arm64-candidate.yml, .github/iw-android-native-opening/arm64-candidate/**]
+    paths: [.github/workflows/iw-android-arm64-candidate.yml, .github/iw-android-native-opening/arm64-candidate/**, .github/iw-android-native-opening/scene-transport/route/scene-native-contract.test.mjs]
 permissions:
   contents: read
 jobs:
@@ -27,7 +27,7 @@ jobs:
           (cd "$stage" && sha256sum -c SOURCE.sha256)
           for name in use-sync-export promise-qa scene-choice-qa; do python3 "$root/$name.py" "$stage"; done
           python3 "$root/sustained-session/sustained-session-qa.py" "$stage"
-          node --test "$stage/assets/scene-native-contract.test.mjs"
+          node --test "$stage/assets/scene-native-contract.test.mjs" |& tee "$out/scene-contract.txt"
           bash "$root/arm64-candidate/build-candidate.sh" "$stage" "$out" |& tee "$out/build.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

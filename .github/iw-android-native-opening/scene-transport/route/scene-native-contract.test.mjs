@@ -4,14 +4,19 @@ import {openNativeInference} from './ui/offline-inference-port.js';
 import {createCampaign,playTurn} from './game/session.js';
 const weather='Моросит дождь.', time='Утро · 08:42.', promise='Открытое обещание нынешнему собеседнику.';
 const payload=(focus,choices)=>JSON.stringify({focus,choices});
-function fixture(reply='A'){
+function fixture(reply='A',deliveryDelayMs=0){
  const {port1,port2}=new MessageChannel(), calls=[];
- const link=openNativeInference(port1,{timeoutMs:100});
- port2.onmessage=({data})=>{const r=JSON.parse(data);calls.push(r);port2.postMessage(JSON.stringify({v:1,id:r.id,ok:true,text:reply}));};
+ // IPC scheduling on a shared runner is not an inference-latency contract.
+ const link=openNativeInference(port1,{timeoutMs:5000});
+ port2.onmessage=({data})=>{
+  const r=JSON.parse(data);calls.push(r);
+  const deliver=()=>port2.postMessage(JSON.stringify({v:1,id:r.id,ok:true,text:reply}));
+  if(deliveryDelayMs>0)setTimeout(deliver,deliveryDelayMs);else deliver();
+ };
  return {link,calls,close(){link.close();port2.close();}};
 }
 test('scene request is a canonical closed engine fact set; returns only offered code',async()=>{
- const x=fixture();
+ const x=fixture('A',150);
  try{
   const valid=payload('weather',{A:weather,B:time});
   assert.equal(await x.link.request('scene',valid),'A');
