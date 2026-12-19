@@ -1,0 +1,61 @@
+--- a/OfflineSession.java
++++ b/OfflineSession.java
+@@ -1,7 +1,14 @@
+ package com.infiniteworlds.portprobe;
+ 
+ final class OfflineSession {
+-    private static final int CAP=3;
++    private static final int DEFAULT_CAP=3;
++    private static final int MAX_CAP=12;
++    private final int cap;
++    OfflineSession(){this(DEFAULT_CAP);}
++    OfflineSession(int cap){
++        if(cap<1||cap>MAX_CAP)throw new IllegalArgumentException("Invalid offline session limit");
++        this.cap=cap;
++    }
+     private boolean open;
+     private int accepted;
+     void open(){open=true;accepted=0;}
+@@ -10,5 +17,5 @@
+         if(!canContinue()||next!=accepted+1)return false;
+         accepted++;return true;
+     }
+-    boolean canContinue(){return open&&accepted<CAP;}
++    boolean canContinue(){return open&&accepted<cap;}
+ }
+--- a/PortActivity.java
++++ b/PortActivity.java
+@@ -33,7 +33,8 @@
+     private WebView web;
+     private WebMessagePort endpoint;
+     private boolean sent, busy;
+-    private final OfflineSession session=new OfflineSession();
++    // Separate preview policy; serial request IDs and inactivity cleanup stay in force.
++    private final OfflineSession session=new OfflineSession(12);
+     private static final String PICK_TEXT="Выбрать офлайн-модель";
+     private static final String STOP_TEXT="Отключить офлайн-модель";
+     private final Runnable idleModel=()->disconnectModel(true);
+@@ -46,7 +47,8 @@
+         session.close();
+         if(model!=null){
+             closeDecoder();
+-            if(!model.delete())Log.i("IWPortProbe","PORT_NATIVE_FAILED");
++            if(model.delete())Log.i("IWPortProbe","PORT_MODEL_COPY_REMOVED");
++            else Log.i("IWPortProbe","PORT_NATIVE_FAILED");
+             model=null;
+         }
+         if(pick!=null){pick.setText(PICK_TEXT);pick.setEnabled(true);}
+--- a/run.sh
++++ b/run.sh
+@@ -76,9 +76,10 @@
+ done
+ tools="$sdk/build-tools/35.0.0"; android="$sdk/platforms/android-35/android.jar"
+ javac --release 8 -encoding UTF-8 -classpath "$android" -d classes PortActivity.java OfflineSession.java SceneChoice.java
+-javac --release 8 -encoding UTF-8 -cp classes -d "$d/test-classes" OfflineSessionCheck.java SceneChoiceCheck.java
++javac --release 8 -encoding UTF-8 -cp classes -d "$d/test-classes" OfflineSessionCheck.java SceneChoiceCheck.java SustainedSessionCheck.java
+ java -cp classes:"$d/test-classes" com.infiniteworlds.portprobe.SceneChoiceCheck
+ java -cp "classes:$d/test-classes" com.infiniteworlds.portprobe.OfflineSessionCheck
++java -cp "classes:$d/test-classes" com.infiniteworlds.portprobe.SustainedSessionCheck
+ node verify-save-port.mjs
+ "$tools/d8" --min-api 28 --lib "$android" --output dex classes/com/infiniteworlds/portprobe/*.class
+ "$tools/aapt2" link -I "$android" --manifest AndroidManifest.xml -o base.apk
