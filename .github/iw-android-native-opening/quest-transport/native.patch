@@ -1,0 +1,130 @@
+--- a/PortActivity.java
++++ b/PortActivity.java
+@@ -71,6 +71,13 @@
+     private static final String MODEL_SHA="ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328";
+     private static native byte[] decodeVerifiedOpinion(String privatePath,byte[] prompt);
+     private static native byte[] decodeVerifiedScene(String privatePath,byte[] prompt,boolean promise);
++    private static native byte[] decodeVerifiedQuest(String privatePath,byte[] prompt);
++    private static final String QUEST_PACKET="{\"task\":\"choose-quest-clue\",\"options\":[\"inspect\",\"explore\"]}";
++    private static String strictQuest(byte[] bytes) {
++        if(bytes==null||bytes.length!=7)return null;
++        final String text=new String(bytes,java.nio.charset.StandardCharsets.UTF_8);
++        return "inspect".equals(text)||"explore".equals(text)?text:null;
++    }
+     private static native byte[] decodeVerifiedOpening(String privatePath,byte[] prompt);
+     private static native void closeDecoder();
+ 
+@@ -275,25 +282,26 @@
+             if(raw==null||raw.length()>25000)return;
+             JSONObject value=new JSONObject(raw);
+             Object key=value.opt("id"),version=value.opt("v"),prompt=value.opt("prompt"),kind=value.opt("kind");
+-            final boolean opinion="opinion".equals(kind), opening="opening".equals(kind), scene="scene".equals(kind);
++            final boolean opinion="opinion".equals(kind), opening="opening".equals(kind), scene="scene".equals(kind), quest="quest".equals(kind);
+             if(value.length()!=4||!(key instanceof Integer)||!(version instanceof Integer)||
+-               (Integer)version!=1||(!opinion&&!opening&&!scene)||!(prompt instanceof String))return;
++               (Integer)version!=1||(!opinion&&!opening&&!scene&&!quest)||!(prompt instanceof String))return;
+             int id=(Integer)key;
+             byte[] data=((String)prompt).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+             final int sceneCount=scene?SceneChoice.input((String)prompt):0;
+-            if(id<1||data.length<1||data.length>(opening?48:scene?300:1400)||busy||
+-               !(opening?openingInput((String)prompt):scene?sceneCount>0:opinionInput((String)prompt)))return;
++            if(id<1||data.length<1||data.length>(opening?48:quest?QUEST_PACKET.length():scene?300:1400)||busy||
++               !(opening?openingInput((String)prompt):scene?sceneCount>0:quest?QUEST_PACKET.equals(prompt):opinionInput((String)prompt)))return;
+             final File selected=model;
+             if(selected==null){reply(port,id,null);return;}
+             if(!session.accept(id)){reply(port,id,null);return;}
+             final boolean last=!session.canContinue();
+             pick.removeCallbacks(idleModel);pick.setEnabled(false);
+-            Log.i("IWPortProbe",opening?"PORT_OPENING_ACCEPTED":scene?"PORT_SCENE_ACCEPTED":"PORT_OPINION_ACCEPTED");
++            Log.i("IWPortProbe",opening?"PORT_OPENING_ACCEPTED":scene?"PORT_SCENE_ACCEPTED":quest?"PORT_QUEST_ACCEPTED":"PORT_OPINION_ACCEPTED");
+             busy=true;
+             new Thread(()->{
+                 String result;
+                 try{result=opening?strictOpening(decodeVerifiedOpening(selected.getAbsolutePath(),data))
+                     :scene?SceneChoice.output(decodeVerifiedScene(selected.getAbsolutePath(),data,sceneCount==3),sceneCount==3)
++                    :quest?strictQuest(decodeVerifiedQuest(selected.getAbsolutePath(),data))
+                     :strictOpinion(decodeVerifiedOpinion(selected.getAbsolutePath(),data));}
+                 catch(LinkageError problem){result=null;}
+                 final String decoded=result;
+@@ -312,7 +320,7 @@
+                         if(web!=null){pick.setText(PICK_TEXT);pick.setEnabled(true);}
+                         return;
+                     }
+-                    if(decoded!=null)Log.i("IWPortProbe",opening?"PORT_OPENING_READY":scene?"PORT_SCENE_READY":"PORT_OPINION_READY");
++                    if(decoded!=null)Log.i("IWPortProbe",opening?"PORT_OPENING_READY":scene?"PORT_SCENE_READY":quest?"PORT_QUEST_READY":"PORT_OPINION_READY");
+                     reply(port,id,decoded);
+                     if(done){
+                         pick.setText(PICK_TEXT);
+--- a/probe.cpp
++++ b/probe.cpp
+@@ -2,6 +2,7 @@
+ #include <android/log.h>
+ #include "decode.h"
+ #include "opinion.h"
++#include "quest-choice.h"
+ #include <mutex>
+ 
+ namespace {
+@@ -43,10 +44,10 @@
+     active.reset();
+ }
+ 
+-static jbyteArray decodeCompact(JNIEnv *e,jstring path,jbyteArray input,bool opening,int scene_choices=0){
++static jbyteArray decodeCompact(JNIEnv *e,jstring path,jbyteArray input,bool opening,int scene_choices=0,bool quest=false){
+     if(!path||!input)return nullptr;
+     auto length=e->GetArrayLength(input);
+-    if(length<1||length>(opening?48:scene_choices?300:1400))return nullptr;
++    if(length<1||length>(opening?48:scene_choices?300:1400)||(quest&&static_cast<size_t>(length)!=quest_choice::packet.size()))return nullptr;
+     const char* p=e->GetStringUTFChars(path,nullptr);
+     if(!p)return nullptr;
+     try{
+@@ -55,7 +56,7 @@
+         std::string file(p);
+         e->ReleaseStringUTFChars(path,p);
+         p=nullptr;
+-        if(e->ExceptionCheck())return nullptr;
++        if(e->ExceptionCheck()||(quest&&!quest_choice::canonical(std::string_view(raw,length))))return nullptr;
+         std::lock_guard<std::mutex> lock(guard);
+         const auto start=RecallTiming::Clock::now();
+         __android_log_print(ANDROID_LOG_INFO,"IWPortProbe","PORT_OPINION_LOAD_BEGIN");
+@@ -72,9 +73,10 @@
+         constexpr int opinion_threads = 5;
+ #endif
+         __android_log_print(ANDROID_LOG_INFO,"IWPortProbe","PORT_OPINION_THREADS %d",opinion_threads);
+-        const int budget=scene_choices?static_cast<int>(22000-RecallTiming::ms(start,loaded)):70000;
++        const int budget=scene_choices?static_cast<int>((quest?17500:22000)-RecallTiming::ms(start,loaded)):70000;
+         if(budget<=0)return nullptr;
+-        auto answer=opinion(*active,std::string(raw,length),timing,opinion_threads,budget,opening,scene_choices);
++        auto answer=opinion(*active,std::string(raw,length),timing,opinion_threads,budget,opening,scene_choices,quest);
++        if(quest)answer=quest_choice::wire(answer);
+         if(answer.empty()||answer.size()>650){__android_log_print(ANDROID_LOG_INFO,"IWPortProbe","PORT_OPINION_REJECTED");return nullptr;}
+         auto result=e->NewByteArray(static_cast<jsize>(answer.size()));
+         if(!result)return nullptr;
+@@ -101,3 +103,8 @@
+ Java_com_infiniteworlds_portprobe_PortActivity_decodeVerifiedScene(JNIEnv *e,jclass,jstring path,jbyteArray input,jboolean promise){
+     return decodeCompact(e,path,input,false,promise?3:2);
+ }
++
++extern "C" JNIEXPORT jbyteArray JNICALL
++Java_com_infiniteworlds_portprobe_PortActivity_decodeVerifiedQuest(JNIEnv *e,jclass,jstring path,jbyteArray input){
++    return decodeCompact(e,path,input,false,2,true);
++}
+--- a/opinion.h
++++ b/opinion.h
+@@ -1,6 +1,6 @@
+ #pragma once
+ #include "decode.h"
+-static std::string opinion(RecallDecoder& d,const std::string& data,RecallTiming& timing,int threads,int budget_ms=70000,bool opening=false,int scene_choices=0) {
++static std::string opinion(RecallDecoder& d,const std::string& data,RecallTiming& timing,int threads,int budget_ms=70000,bool opening=false,int scene_choices=0,bool quest=false) {
+     if(!d.model||data.empty()||data.size()>1400||data.find('\0')!=std::string::npos)return {};
+     const auto start=RecallTiming::Clock::now();
+     const auto cutoff=start+std::chrono::milliseconds(budget_ms);
+@@ -12,7 +12,7 @@
+     };
+     auto* v=llama_model_get_vocab(d.model.get());
+     std::vector<llama_token> prompt;
+-    const auto *system=scene_choices?"Выбери только букву подходящей детали сцены. A — погода, B — время, C — обещание (если есть). Для general выбери заметную деталь. Не пиши ничего кроме буквы.":opening?"Придумай одно русское имя и фамилию для взрослого местного жителя мира указанного жанра. Не добавляй биографию, роль, место, сюжет и другие поля. Запиши имя и фамилию вместе, в одном поле name. Ответь только JSON.":"Ты NPC. Ответь на весь вопрос, включая условия. Мнение: opinion, законченное русское предложение до 85 знаков. Если спрашивают о неизвестном факте: unknown с пустым reply. Не додумывай.";
++    const auto *system=quest?"Выбери полезную подсказку для открытого дела, не выполняя действие. A — осмотреть текущее место и получить улику. B — исследовать окрестности и поискать новый путь. Верни только букву.":scene_choices?"Выбери только букву подходящей детали сцены. A — погода, B — время, C — обещание (если есть). Для general выбери заметную деталь. Не пиши ничего кроме буквы.":opening?"Придумай одно русское имя и фамилию для взрослого местного жителя мира указанного жанра. Не добавляй биографию, роль, место, сюжет и другие поля. Запиши имя и фамилию вместе, в одном поле name. Ответь только JSON.":"Ты NPC. Ответь на весь вопрос, включая условия. Мнение: opinion, законченное русское предложение до 85 знаков. Если спрашивают о неизвестном факте: unknown с пустым reply. Не додумывай.";
+     if(!d.add(v,"<|im_start|>system\n",true,prompt)||!d.add(v,system,false,prompt)||
+        !d.add(v,"<|im_end|>\n<|im_start|>user\n",true,prompt)||!d.add(v,data,false,prompt)||
+        !d.add(v,"<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",true,prompt)||prompt.size()>300)return {};
