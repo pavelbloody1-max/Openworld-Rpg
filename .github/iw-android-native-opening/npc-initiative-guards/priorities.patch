@@ -1,0 +1,64 @@
+--- a/game/npc-initiative.js
++++ b/game/npc-initiative.js
+@@ -1,15 +1,19 @@
+ import {otherResidents} from './avatars.js';
++import {activeConditions} from './health.js';
++import {canConverse} from './npc.js';
+ 
+ const neutral=/^(?:я )?(?:жду|осматриваюсь)[.!]?$/iu;
++const urgent=hero=>hero.energy<40||hero.thirst>=40||hero.hunger>=35||activeConditions(hero).length>0;
++const canSpeak=npc=>npc.alive&&canConverse(npc);
+ const samePromise=(a,b)=>a.id===b.id&&a.npc===b.npc&&a.actorId===b.actorId&&a.detail===b.detail&&a.status===b.status;
+ 
+ export async function groundedNpcInitiative(provider,before,state,{action,history,result,timeoutMs}) {
+  if(!neutral.test(action)||!result?.ok||!['inspect','wait'].includes(result.type)||!state.hero.alive||
+-    before.hero.id!==state.hero.id||before.hero.location!==state.hero.location)return '';
++    urgent(before.hero)||urgent(state.hero)||before.hero.id!==state.hero.id||before.hero.location!==state.hero.location)return '';
+  const candidates=[];
+  for(const npc of otherResidents(state)){
+-  if(!npc.alive||npc.location!==state.hero.location||!/^[^«»"\r\n:.!?]{1,60}$/u.test(npc.name))continue;
+-  const previous=otherResidents(before).find(n=>n.id===npc.id&&n.alive&&n.location===before.hero.location);
++  if(!canSpeak(npc)||npc.location!==state.hero.location||!/^[^«»"\r\n:.!?]{1,60}$/u.test(npc.name))continue;
++  const previous=otherResidents(before).find(n=>n.id===npc.id&&canSpeak(n)&&n.location===before.hero.location);
+   if(!previous)continue;
+   const promises=state.obligations.filter(o=>o.status==='open'&&o.npc===npc.id&&o.actorId===state.hero.id);
+   if(promises.length!==1)continue;
+--- a/initiative.test.mjs
++++ b/initiative.test.mjs
+@@ -87,3 +87,36 @@
+  assert.deepEqual(actual,baseline);
+  assert.equal(calls,0);
+ });
++test('a different character can hear the promise without giving Mira access to it',async()=>{
++ const cold=await fixture(false);
++ const other=cold.state.npcs.find(n=>n.id!==cold.npc.id&&n.location!==cold.state.hero.location);
++ const there=cold.state.locations.find(p=>p.id===other.location).name;
++ const here=cold.state.locations.find(p=>p.id===cold.state.hero.location).name;
++ let state=cold.state,history=[...cold.history];
++ for(const input of ['Иду в «'+there+'»','Обещаю «'+other.name+'» оставить дверь незапертой','Иду в «'+here+'»']){
++  const next=await playTurn(state,input,{history});
++  assert.equal(next.entry.results[0].ok,true,next.entry.results[0].text);
++  state=next.state; history.push(next.entry);
++ }
++ const restored=await decodeSave(await encodeSave(state,history));
++ assert.ok(restored.state.obligations.some(o=>o.npc===other.id&&o.status==='open'));
++ assert.ok(restored.state.npcs.find(n=>n.id===other.id).memories.some(m=>m.text.includes('оставить дверь незапертой')));
++ assert.ok(!restored.state.npcs.find(n=>n.id===cold.npc.id).memories.some(m=>m.text.includes('оставить дверь незапертой')));
++ let calls=0;
++ const {actual,baseline}=await compare(restored,()=>{calls++;return 'ask-promise';});
++ assert.deepEqual(actual,baseline);
++ assert.equal(calls,0);
++});
++test('initiative does not displace urgent game priorities before or after a neutral turn',async()=>{
++ for(const tune of [
++  h=>{h.energy=39;},h=>{h.hunger=35;},h=>{h.thirst=39;},
++  (h,t)=>{h.health.conditions.injury={since:t,remaining:100};}
++ ]){
++  const cold=await fixture(true);
++  tune(cold.state.hero,cold.state.time);
++  let calls=0;
++  const {actual,baseline}=await compare(cold,()=>{calls++;return 'ask-promise';});
++  assert.deepEqual(actual,baseline);
++  assert.equal(calls,0);
++ }
++});
