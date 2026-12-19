@@ -1,0 +1,27 @@
+--- a/game/session.js
++++ b/game/session.js
+@@ -1,3 +1,4 @@
++import { groundedDialogueFollowup } from './dialogue-followup.js';
+ import { groundedConsequenceBeat } from './consequence-beat.js';
+ import { requestOpeningResident } from './opening-resident.js';
+ import { groundedSceneBeat } from './scene-beat.js';
+@@ -123,7 +124,7 @@
+   } finally {clearTimeout(deadline);}
+ }
+ 
+-export async function playTurn(before, input, {history=[],ai=null,worldSimulation,onBirthDiagnostic,dialogueTarget=null,npcReply=null,sceneBeat=null,sceneBeatTimeoutMs,consequenceBeat=null,consequenceBeatTimeoutMs}={}) {
++export async function playTurn(before, input, {history=[],ai=null,worldSimulation,onBirthDiagnostic,dialogueTarget=null,npcReply=null,sceneBeat=null,sceneBeatTimeoutMs,consequenceBeat=null,consequenceBeatTimeoutMs,followup=null,followupTimeoutMs}={}) {
+   validateState(before,worldSimulation);
+   const action=cleanText(input,1500);
+   if(!action)throw Error('Опишите действие.');
+@@ -223,6 +224,10 @@
+     flavor=await groundedConsequenceBeat(consequenceBeat,before,state,results[0],consequenceBeatTimeoutMs);
+     narrated=Boolean(flavor);
+   }
++  if(!ai&&!fallback&&!narrated&&!recall&&!promiseQuestion&&spokenLine&&typeof followup==='function'&&results.length===1){
++    const proposed=await groundedDialogueFollowup(followup,state,results[0],options,followupTimeoutMs);
++    if(proposed)options=proposed;
++  }
+   const entry={
+     campaignId:state.id,revision:state.revision,time:state.time,actorId:state.hero.id,action,
+     title:results.length===1?(resultTitle[results[0].type]??'Ход'):'Последствия ваших действий',
