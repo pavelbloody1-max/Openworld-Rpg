@@ -1,0 +1,46 @@
+name: Infinite Worlds grounded wedding continuity QA
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-wedding-continuity.yml, .github/iw-android-native-opening/wedding-continuity/**]
+permissions:
+  contents: read
+jobs:
+  host:
+    if: ${{ github.event.created == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check guarded wedding and scoped recall with pinned local Qwen
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$GITHUB_WORKSPACE/.github/iw-android-native-opening"
+          stage="$RUNNER_TEMP/iw-stage"
+          out="$RUNNER_TEMP/iw-wedding-continuity-evidence"
+          mkdir -p "$out"
+          bash "$root/unified-candidate/prepare-source.sh" "$stage" |& tee "$out/source.txt"
+          cd "$stage/assets"
+          patch --batch --forward --fuzz=0 -p1 -i "$root/wedding-continuity/agency.patch"
+          cp "$root/wedding-continuity/"*.mjs .
+          node --test model-agency.test.mjs |& tee "$out/contracts.txt"
+          cd "$RUNNER_TEMP"
+          rev=36a7a6589cf5ea15ae936cd840d4600608eb0e1e
+          curl --proto '=https' -fLsS --max-time 120 "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$rev" -o source.tgz
+          printf '%s  %s\n' 05f142dd73744c0c4e677136d0868d5eedd92de03ee455d7623c72ff96e275ef source.tgz | sha256sum -c
+          tar -xzf source.tgz --no-same-owner
+          curl --proto '=https' -fLsS --retry 2 --max-time 450 'https://huggingface.co/ggml-org/Qwen3-4B-GGUF/resolve/2f3b082b1356a6123f7ed71e65aea340da25d53c/Qwen3-4B-Q4_K_M.gguf' -o model.gguf &
+          model_pid=$!
+          cmake -S "llama.cpp-$rev" -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF |& tee "$out/configure.txt"
+          cmake --build build --target llama-completion -j 4 |& tee "$out/build.txt"
+          wait "$model_pid"
+          node "$stage/assets/wedding-live.mjs" "$PWD/build/bin/llama-completion" "$PWD/model.gguf" |& tee "$out/witness.jsonl"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wedding-continuity-evidence
+          path: ${{ runner.temp }}/iw-wedding-continuity-evidence/
+          retention-days: 7

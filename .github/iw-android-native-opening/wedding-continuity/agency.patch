@@ -1,0 +1,28 @@
+--- a/game/narrative.js
++++ b/game/narrative.js
+@@ -161,6 +161,16 @@
+   return npc.name+' добавляет: «'+complete+'»';
+ }
+ 
++// Model atmosphere is not a record of the player's words, feelings or decisions.
++function hasUnverifiedPlayerBeat(prose,heroName) {
++  if(playerFirstPerson.test(prose)||hasImposedOpeningAgency(prose))return true;
++  const escaped=String(heroName??'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
++  const subject=escaped?'(?:герой|героиня|'+escaped+')':'(?:герой|героиня)';
++  const beat=String.raw`(?<![\p{L}\p{N}])`+subject+
++    String.raw`\s+(?:(?:уже|вдруг|сразу|невольно|теперь|снова|не)\s+){0,3}(?:реш\p{L}*|чувству\p{L}*|почувствова\p{L}*|боится|испугал\p{L}*|захотел\p{L}*|подумал\p{L}*|сказал\p{L}*|ответил\p{L}*|пообеща\p{L}*|согласил\p{L}*|отказал\p{L}*|сделал\p{L}*|взял\p{L}*|открыл[а]?|закрыл[а]?|уш[её]л|ушла)(?![\p{L}\p{N}])`;
++  return new RegExp(beat,'iu').test(prose);
++}
++
+ export function modelNarration(data, state, results, dialogueNpc, priorSpeech=[], recall='', spokenLine='') {
+   const atmosphere=completeProse(data?.atmosphere,419);
+   let speech=cleanText(data?.dialogue,180).replace(dialogueQuotes,'').trim();
+@@ -169,7 +179,7 @@
+     if(speech.startsWith(label))speech=speech.slice(label.length).trim().replace(dialogueQuotes,'').trim();
+   }
+   const refs=new Set(results.map((_,i)=>'r'+i));
+-  if(!/[а-яё]{3,}/iu.test(atmosphere)||!Array.isArray(data?.facts)||data.facts.some(x=>!refs.has(x))||stateClaim.test(atmosphere)||familyClaim.test(atmosphere))
++  if(!/[а-яё]{3,}/iu.test(atmosphere)||!Array.isArray(data?.facts)||data.facts.some(x=>!refs.has(x))||stateClaim.test(atmosphere)||familyClaim.test(atmosphere)||hasUnverifiedPlayerBeat(atmosphere,state.hero.name))
+     throw Error('Художественный ответ не соответствует фактам.');
+   const inRussian=narrationLanguage(state,dialogueNpc);
+   const sceneProse=inRussian(atmosphere)?atmosphere:'';
