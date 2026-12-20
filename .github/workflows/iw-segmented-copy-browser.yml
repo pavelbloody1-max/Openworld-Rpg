@@ -2,7 +2,7 @@ name: Infinite Worlds IndexedDB copy smoke
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
-    paths: [.github/workflows/iw-segmented-copy-browser.yml, .github/iw-android-native-opening/seg-copy-browser/**, .github/iw-android-native-opening/seg-copy-host/**]
+    paths: [.github/workflows/iw-segmented-copy-browser.yml, .github/iw-android-native-opening/seg-copy-browser/**, .github/iw-android-native-opening/seg-copy-host/**, .github/iw-android-native-opening/seg-copy-v2/**]
 permissions:
   contents: read
 jobs:
@@ -25,7 +25,10 @@ jobs:
           bash "$root/unified-candidate/prepare-source.sh" "$staging"
           cp "$root/seg-copy-host/segmented-import"{.js,.test.mjs} "$staging/assets/"
           cp "$root/seg-copy-browser/indexeddb-witness"{.js,.html} "$staging/assets/"
-          node --test "$staging/assets/segmented-import.test.mjs"
+          patch --batch --fuzz=0 -p1 -d "$staging/assets" < "$root/seg-copy-v2/history-layout-v2.patch"
+          cp "$root/seg-copy-v2/history-blocks.js" "$staging/assets/game/"
+          cp "$root/seg-copy-v2/long-history.test.mjs" "$staging/assets/"
+          node --test "$staging/assets/segmented-import.test.mjs" "$staging/assets/long-history.test.mjs"
       - name: Verify JSON and GZIP copies across cold Chrome restart
         shell: bash
         run: |
