@@ -1,0 +1,42 @@
+name: Infinite Worlds IndexedDB copy smoke
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-segmented-copy-browser.yml]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Verify the pinned source and save contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=.github/iw-android-native-opening
+          staging="$RUNNER_TEMP/iw-segmented-copy"
+          bash "$root/unified-candidate/prepare-source.sh" "$staging"
+          cp "$root/seg-copy-host/segmented-import"{.js,.test.mjs} "$staging/assets/"
+          cp "$root/seg-copy-browser/indexeddb-witness"{.js,.html} "$staging/assets/"
+          node --test "$staging/assets/segmented-import.test.mjs"
+      - name: Verify JSON and GZIP copies across cold Chrome restart
+        shell: bash
+        run: |
+          set -euo pipefail
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          "$chrome" --version
+          timeout 90s node .github/iw-android-native-opening/seg-copy-browser/run-indexeddb-witness.mjs \
+            "$chrome" "$RUNNER_TEMP/iw-segmented-copy/assets" indexeddb-evidence.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: segmented-copy-browser-evidence
+          path: indexeddb-evidence.json
+          if-no-files-found: error
+          retention-days: 7
