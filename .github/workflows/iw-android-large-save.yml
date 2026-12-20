@@ -1,0 +1,59 @@
+name: Infinite Worlds Android large save transport
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-android-large-save.yml, .github/iw-android-native-opening/large-save-android/**]
+permissions:
+  contents: read
+jobs:
+  large-save:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Prepare exact source and synthetic archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=.github/iw-android-native-opening
+          suite="$root/large-save-android"
+          stage="$RUNNER_TEMP/iw-large-stage"
+          fixture="$RUNNER_TEMP/iw-large-fixture"
+          evidence="$RUNNER_TEMP/iw-large-evidence"
+          pattern="$RUNNER_TEMP/iw-large-pattern"
+          mkdir -p "$fixture" "$evidence" "$pattern"
+          bash "$root/unified-candidate/prepare-source.sh" "$stage" | tee "$evidence/source.txt"
+          node "$root/large-save-host/transport.mjs" encode legacy "$fixture" "$stage/assets" | tee "$fixture/legacy.encode.json"
+          cp "$fixture/legacy.encode.json" "$evidence/fixture.json"
+          archive=.github/iw-android-offline-save-preview/payload.tgz
+          printf '%s  %s\n' 6267e1ec98cf410f1bd95f435ded51c394036f46d745712eeae07077d5158aea "$archive" | sha256sum -c -
+          tar --extract --gzip --no-same-owner --file="$archive" --directory="$pattern"
+          python3 "$suite/prepare.py" "$stage" "$pattern" "$suite"
+          bash -n "$stage/run-large-save.sh"
+      - name: Run real Android system save and import on a disposable emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/iw-large-evidence"
+          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
+          bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/iw-android-home"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          timeout 15m bash "$RUNNER_TEMP/iw-large-stage/run-large-save.sh" "$out" "$RUNNER_TEMP/iw-large-fixture/legacy.json.gz" |& tee "$out/run.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-large-save-evidence
+          path: |
+            ${{ runner.temp }}/iw-large-evidence/*.txt
+            ${{ runner.temp }}/iw-large-evidence/*.png
+            ${{ runner.temp }}/iw-large-evidence/*.xml
+            ${{ runner.temp }}/iw-large-evidence/fixture.json
+            ${{ runner.temp }}/iw-large-evidence/witness.json
+          retention-days: 7
