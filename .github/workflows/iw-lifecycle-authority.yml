@@ -1,0 +1,53 @@
+name: Infinite Worlds lifecycle authority cold reopen
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-lifecycle-authority.yml, .github/iw-android-native-opening/authority-lab/**]
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Verify the isolated lifecycle lab
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=.github/iw-android-native-opening
+          staging="$RUNNER_TEMP/iw-lifecycle"
+          bash "$root/unified-candidate/prepare-source.sh" "$staging"
+          cp "$root/authority-lab/"*.mjs "$root/authority-lab/"*.js "$root/authority-lab/"*.html "$staging/assets/"
+          node --test "$staging/assets/"{death-authority,lifecycle-outcomes,lifecycle-db}.test.mjs
+      - name: Prove committed authority across Chrome process restart
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=.github/iw-android-native-opening
+          staging="$RUNNER_TEMP/iw-lifecycle"
+          python3 - "$root/seg-copy-browser/run-indexeddb-witness.mjs" "$staging/run.mjs" <<'PY'
+          from pathlib import Path
+          import sys
+          a,b=map(Path,sys.argv[1:])
+          s=a.read_text().replace('/indexeddb-witness.html','/lifecycle-witness.html')
+          start=s.index(' if(!after.cold')
+          stop=s.index(' await writeFile',start)
+          b.write_text(s[:start]+''' if(!after.cold||after.exactHeads!==2||!after.completedCandidate||!after.retainedEstateDeferred||!after.uncommittedProofRejected)throw Error('incomplete lifecycle evidence');
+           const report={...after,heads:before.worlds.map(w=>w.head)};
+          '''+s[stop:])
+          PY
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          "$chrome" --version
+          timeout 90s node "$staging/run.mjs" "$chrome" "$staging/assets" lifecycle-evidence.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lifecycle-authority-evidence
+          path: lifecycle-evidence.json
+          if-no-files-found: error
+          retention-days: 7
