@@ -1,0 +1,17 @@
+--- a/game/session.js
++++ b/game/session.js
+@@ -185,9 +185,12 @@
+   const storedSpeech=currentSpeech?.text.slice('Герой: '.length);
+   const spokenLine=cleanText(explicitDialogue?storedSpeech:storedSpeech?.match(addressedLine)?.[1],240);
+   const narrativeSpeaker=spokenLine?{...speakerContext,memory:speakerContext.memory.filter(item=>item.id!==currentSpeech.id)}:speakerContext;
+-  const requestRecall=npc&&results.length===1?answerKnownRequest(action,priorSpeech):'';
++  // Exact in-game recall may use all retained records for this speaker and hero.
++  // The narration request still gets only its existing short model context.
++  const priorExactRecallSpeech=previousSpeaker?.memories.filter(item=>item.actorId===state.hero.id)??[];
++  const requestRecall=npc&&results.length===1?answerKnownRequest(action,priorExactRecallSpeech):'';
+   const promiseRecall=npc&&results.length===1?answerKnownPromise(action,before,npc.id):'';
+-  const recall=promiseRecall||requestRecall||(npc&&results.length===1?answerKnownPassword(action,priorSpeech):'');
++  const recall=promiseRecall||requestRecall||(npc&&results.length===1?answerKnownPassword(action,priorExactRecallSpeech):'');
+   // This line is verified by the engine, so a rejected model response cannot erase it.
+   let flavor=recall?npc.name+' добавляет: «'+recall+'»':'';
+   if(spokenLine && !recall && typeof npcReply==='function'){
