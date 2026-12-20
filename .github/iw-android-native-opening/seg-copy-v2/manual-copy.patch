@@ -1,0 +1,98 @@
+--- a/game/persistence-storage.js
++++ b/game/persistence-storage.js
+@@ -66,6 +66,18 @@
+       }finally{if(stage!==undefined)await backend.finishStage(m.campaignId,stage).catch(()=>{});}
+     },
+     async checkpoint(campaignId,{previous=false}={}){if(!id(campaignId))throw Error('invalid campaign');const h=await backend.getHead(campaignId),r=(previous?h?.previous:h?.current)??null;if(r){if((await check(r)).campaignId!==campaignId)throw Error('campaign mismatch');}return r;},
++    async pinHead(campaignId,label,record){
++      if(!id(campaignId)||!id(label)||typeof backend.pinHead!=='function')throw Error('manual checkpoint unavailable');
++      const m=await check(record);
++      if(m.campaignId!==campaignId)throw Error('campaign mismatch');
++      return backend.pinHead(campaignId,label,record);
++    },
++    async readPin(campaignId,label){
++      if(!id(campaignId)||!id(label))throw Error('invalid pin identity');
++      const record=await backend.readPin?.(campaignId,label)??null;
++      if(record&&(await check(record)).campaignId!==campaignId)throw Error('campaign mismatch');
++      return record;
++    },
+     async lookup(campaignId,transactionId){if(!id(campaignId)||!id(transactionId))throw Error('invalid identity');const r=await backend.lookup(campaignId,transactionId)??null;if(r){const m=await check(r);if(m.campaignId!==campaignId||m.transactionId!==transactionId)throw Error('receipt mismatch');}return r;},
+     async lookupStatus(campaignId,transactionId){if(!id(campaignId)||!id(transactionId)||typeof backend.operationStatus!=='function')throw Error('operation status unavailable');const status=await backend.operationStatus(campaignId,transactionId);if(status?.status==='committed'){const m=await check(status.receipt);if(m.campaignId!==campaignId||m.transactionId!==transactionId)throw Error('receipt mismatch');return status;}if(status?.status==='pending'||status?.status==='absent')return status;throw Error('unknown operation status');},
+     async *readComponent(record,name,options){yield* readChecked(await check(record),name,options);},
+@@ -150,6 +162,15 @@
+     pin:(campaignId,label,transactionId)=>transaction(['receipts','pins'],'readwrite',async({receipts,pins})=>{
+       checkedId(campaignId);checkedId(label);checkedId(transactionId);const receipt=await request(receipts.get([campaignId,transactionId]));if(!receipt)throw Error('unconfirmed checkpoint');await request(pins.put(transactionId,[campaignId,label]));return receipt;
+     }),
++    pinHead:(campaignId,label,expected)=>transaction(['heads','receipts','pins'],'readwrite',async({heads,receipts,pins})=>{
++      checkedId(campaignId);checkedId(label);
++      const head=(await request(heads.get(campaignId)))?.current,m=head?.manifest;
++      if(!m||m.revision!==expected.manifest.revision||head.sha256!==expected.sha256||
++        m.transactionId!==expected.manifest.transactionId)throw Error('revision conflict');
++      const receipt=await request(receipts.get([campaignId,m.transactionId]));
++      if(!receipt||receipt.sha256!==head.sha256)throw Error('unconfirmed checkpoint');
++      await request(pins.put(m.transactionId,[campaignId,label]));return receipt;
++    }),
+     readPin:(campaignId,label)=>transaction(['receipts','pins'],'readonly',async({receipts,pins})=>{checkedId(campaignId);checkedId(label);const tx=await request(pins.get([campaignId,label]));return tx===undefined?null:await request(receipts.get([campaignId,tx]));}),
+     getMetadata:campaignId=>transaction(['heads','metadata'],'readonly',async({heads,metadata:meta})=>{checkedId(campaignId);const h=await request(heads.get(campaignId)),row=await request(meta.get(campaignId));if(!h){if(row)throw Error('orphan metadata');return null;}const expected=metadata(h.current);if(row&&JSON.stringify(row)!==JSON.stringify(expected))throw Error('stale metadata');return expected;}),
+     metadataPage:({after='',limit=128}={})=>transaction(['metadata'],'readonly',async({metadata:meta})=>{if(typeof after!=='string'||(after!==''&&!id(after))||!Number.isSafeInteger(limit)||limit<1||limit>128)throw Error('invalid metadata range');const rows=await request(meta.getAll(IDBKeyRange.lowerBound(after,true),limit));return {rows,next:rows.length===limit?rows.at(-1).campaignId:null};}),
+--- a/game/save-copy-bridge.js
++++ b/game/save-copy-bridge.js
+@@ -3,7 +3,8 @@
+ import { historyBlocks,readHistoryBlock } from './history-blocks.js';
+ 
+ const conflict='Кампания изменилась в другой вкладке. Загрузите её снова.';
+-const unsupported='Ручные снимки и смена героя для тестовой копии пока недоступны.';
++const unsupported='Снимки перед сменой героя и смена героя для тестовой копии пока недоступны.';
++const manualMissing='Ручной снимок не найден.';
+ const component=(name,version,segments)=>({name,version,segments});
+ async function records(store,head,name,version){
+   if(head.manifest.components.find(c=>c.name===name)?.version!==version)throw Error('Неподдерживаемая версия компонента: '+name);
+@@ -24,9 +25,12 @@
+ export function withSegmentedCopy(standard,{store,campaignId},{policyFor}={}){
+   if(!store||!(/^[a-zA-Z0-9._-]{1,128}$/.test(campaignId??'')))throw TypeError('Неверные настройки тестового хранилища.');
+   let updated=0;
+-  async function snapshot(){
+-    const head=await store.checkpoint(campaignId);
+-    if(!head)throw Error('Перенесённая кампания не найдена.');
++  async function snapshot(manual=false){
++    const head=manual?await store.readPin?.(campaignId,'manual'):await store.checkpoint(campaignId);
++    if(!head)throw Error(manual?manualMissing:'Перенесённая кампания не найдена.');
++    return snapshotPin(head);
++  }
++  async function snapshotPin(head){
+     const [world,history,receipts]=await Promise.all([
+       records(store,head,'world',1),readHistory(store,head),records(store,head,'legacy-fork-receipt',2)
+     ]);
+@@ -44,13 +48,15 @@
+       const rows=await standard.list();
+       if(rows.some(row=>row.id===campaignId))throw Error('Тестовый идентификатор уже занят обычным миром.');
+       const {state}=await snapshot();
++      const pinned=await store.readPin?.(campaignId,'manual');
++      const manual=pinned?(await snapshotPin(pinned)).state.revision:null;
+       return [...rows,{id:state.id,name:state.world.name,genre:state.world.genre,hero:state.hero.name,
+-        revision:state.revision,updated,manual:null,preSwitch:null}].sort((a,b)=>b.updated-a.updated);
++        revision:state.revision,updated,manual,preSwitch:null}].sort((a,b)=>b.updated-a.updated);
+     },
+     async load(id,manual=false){
+       if(id!==campaignId)return standard.load(id,manual);
+-      if(manual)throw Error(unsupported);
+-      const {state,history}=await snapshot();
++      if(manual&&manual!==true)throw Error(unsupported);
++      const {state,history}=await snapshot(manual);
+       return {state,history,recovered:false};
+     },
+     async append(state,entry,expected,options={}){
+@@ -74,8 +80,11 @@
+       updated=Date.now();
+     },
+     async checkpoint(id,revision){
+-      if(id===campaignId)throw Error(unsupported);
+-      return standard.checkpoint(id,revision);
++      if(id!==campaignId)return standard.checkpoint(id,revision);
++      const {state,head}=await snapshot();
++      if(state.revision!==revision)throw Error(conflict);
++      try{await store.pinHead(campaignId,'manual',head);}
++      catch(error){if(error?.message==='revision conflict')throw Error(conflict);throw error;}
+     }
+   };
+ }

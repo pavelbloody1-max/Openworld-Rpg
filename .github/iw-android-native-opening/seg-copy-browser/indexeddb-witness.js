@@ -22,13 +22,21 @@ globalThis.runWitness=async expected=>{
   if(expected){
    same(await encode(await ordinary.load(expected.sourceId)),expected.source,'legacy changed after restart');
    same((await ordinary.list()).map(row=>row.id),[expected.sourceId],'copy in ordinary database');
-   for(const {id,save} of expected.copies){
+   for(const {id,save,manualSave} of expected.copies){
     const lib=await bind(id);
     same(await encode(await lib.load(id)),save,'copy changed after restart');
+    same(await encode(await lib.load(id,true)),manualSave,'manual checkpoint changed after restart');
     same((await store.checkpoint(id)).manifest.revision,1,'unexpected cold physical revision');
    }
    await rejects(async()=> (await bind('absent-copy')).load('absent-copy'),/Перенесённая кампания не найдена/u);
-   return {cold:true,exactCopies:expected.copies.length,ordinaryUnchanged:true,missingTargetRejected:true};
+   const first=expected.copies[0],sourcePin=await (await bind(first.id)).load(first.id,true);
+   const fork=await ordinary.importCopy(sourcePin);
+   if(fork.state.id===first.id||fork.state.id===expected.sourceId)throw Error('manual restore reused an ID');
+   same(await encode(await ordinary.load(fork.state.id)),await encode(fork),'manual copy not durable');
+   same({...fork.state,id:first.id},sourcePin.state,'manual fork world changed');
+   same(fork.history.map(r=>({...r,campaignId:first.id})),sourcePin.history,'manual fork journal changed');
+   same(await encode(await ordinary.load(expected.sourceId)),expected.source,'legacy changed on manual fork');
+   return {cold:true,exactCopies:expected.copies.length,ordinaryUnchanged:true,missingTargetRejected:true,manualRestore:true};
   }
   const created=await createCampaign({genre:'fantasy',seed:42,authoredStart:true,description:'Тихий день.'});
   await ordinary.append(created.state,created.entry,null);
@@ -51,6 +59,9 @@ globalThis.runWitness=async expected=>{
    const lib=await bind(id), loaded=await lib.load(id);
    same({...loaded.state,id:sourceId},fixture.state,'world fork mismatch');
    same(loaded.history.map(entry=>({...entry,campaignId:sourceId})),fixture.history,'journal fork mismatch');
+   await rejects(()=>lib.load(id,true),/Ручной снимок не найден/u);
+   await lib.checkpoint(id,loaded.state.revision);
+   const manualSave=await encode(await lib.load(id,true));
    const first=await store.checkpoint(id);
    same(first.manifest.revision,0,'unexpected initial revision');
    const blocks=first.manifest.components.find(c=>c.name==='history');
@@ -73,11 +84,14 @@ globalThis.runWitness=async expected=>{
    const results=await Promise.allSettled([lib.append(next.state,next.entry,loaded.state.revision),contender.append(next.state,next.entry,loaded.state.revision)]);
    same(results.filter(item=>item.status==='fulfilled').length,1,'CAS allowed two concurrent writers or no writer');
    if(!/Кампания изменилась/u.test(results.find(item=>item.status==='rejected').reason.message))throw Error('unexpected CAS rejection');
+   await rejects(()=>backend.pinHead(id,'manual',first),/revision conflict/u);
+   await rejects(()=>lib.checkpoint(id,loaded.state.revision),/Кампания изменилась/u);
+   same(await encode(await lib.load(id,true)),manualSave,'append advanced manual checkpoint');
    same(await digest(file),fileSha,'input bytes changed');
    same(await encode(await ordinary.load(sourceId)),source,'legacy changed during append');
    const save=await encode(await lib.load(id));
    same(save,await encode({state:next.state,history:[...loaded.history,next.entry]}),'wrong saved copy');
-   copies.push({format,id,fileSha,save,turns:fixture.history.length+1,blocks:blocks.segments.length,seedBatches});
+   copies.push({format,id,fileSha,save,manualSave,turns:fixture.history.length+1,blocks:blocks.segments.length,seedBatches});
   }
   if(!integrityRollback)throw Error('missing failed-batch witness');
   return {sourceId,source,copies,integrityRollback};
