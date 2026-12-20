@@ -1,0 +1,63 @@
+name: Infinite Worlds Android WebView Worlds menu pilot
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-segmented-copy-webview.yml, .github/iw-android-native-opening/seg-copy-webview/**]
+permissions:
+  contents: read
+jobs:
+  webview-menu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Verify Android SDK and create a disposable emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/iw-webview-evidence"
+          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$RUNNER_TEMP/iw-webview-evidence/sdk.txt"
+          bash .github/iw-android-webview/prepare-avd.sh |& tee "$RUNNER_TEMP/iw-webview-evidence/avd.txt"
+      - name: Build offline QA package from pinned shell and pilot
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=.github/iw-android-native-opening
+          staging="$RUNNER_TEMP/iw-ui-webview-stage"
+          bash "$root/unified-candidate/prepare-source.sh" "$staging"
+          cp "$root/seg-copy-host/segmented-import"{.js,.test.mjs} "$staging/assets/"
+          cp "$root/seg-copy-v2/history-blocks.js" "$staging/assets/game/"
+          cp "$root/seg-copy-v2/manual-copy.test.mjs" "$staging/assets/"
+          for change in history-layout-v2 batch-stage manual-copy succession-copy; do
+            patch --batch --fuzz=0 -p1 -d "$staging/assets" < "$root/seg-copy-v2/$change.patch"
+          done
+          cp "$root/seg-copy-ui/"{lab-library.js,pilot.js} "$staging/assets/"
+          python3 "$root/seg-copy-ui/prepare-pilot.py" "$staging/assets" "$root/seg-copy-browser/run-indexeddb-witness.mjs" "$staging/run.mjs"
+          shellrepo="$RUNNER_TEMP/iw-android-shell"
+          git init -q "$shellrepo"
+          target=897f4a272082c6291e401833f16a1f7342be7148
+          git -C "$shellrepo" fetch --no-tags --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "$target"
+          test "$(git -C "$shellrepo" rev-parse FETCH_HEAD)" = "$target"
+          git -C "$shellrepo" archive "$target" android | tar -xf - -C "$staging"
+          mv "$staging/assets" "$staging/dist"
+          python3 "$root/seg-copy-webview/stage-android-ui.py" "$staging"
+          node --check "$staging/dist/pilot.js"
+          grep -Fq "connect-src 'none'" "$staging/android/src/com/infiniteworlds/rpg/WebPolicy.java"
+          export IW_ANDROID_KEYSTORE="$RUNNER_TEMP/ui-webview-ephemeral.jks"
+          bash "$staging/android/build.sh" "$RUNNER_TEMP/ui-webview-qa.apk" |& tee "$RUNNER_TEMP/iw-webview-evidence/build.txt"
+      - name: Verify Worlds menu and cold reopen in Android WebView
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 9m bash .github/iw-android-native-opening/seg-copy-webview/run-android-ui.sh "$RUNNER_TEMP/ui-webview-qa.apk" "$RUNNER_TEMP/iw-webview-evidence"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: segmented-copy-android-only-evidence
+          path: ${{ runner.temp }}/iw-webview-evidence/*.txt
+          retention-days: 7
