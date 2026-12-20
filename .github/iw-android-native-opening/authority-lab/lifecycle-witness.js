@@ -6,8 +6,10 @@ const requireThat=(p,m)=>{if(!p)throw Error(m);};
 async function fixture(retain){
  const {state}=await createCampaign({genre:'fantasy',seed:42,generations:true,character:{name:'Ана'}});
  const kin=ensureFamily(state);const npc=state.npcs[0],child=state.npcs[1];
- npc.age=66;child.age=28;
- kin.people[child.id][kin.people[npc.id].profile.parentRole]=npc.id;
+ if(!retain){
+  npc.age=66;child.age=28;
+  kin.people[child.id][kin.people[npc.id].profile.parentRole]=npc.id;
+ }
  if(!retain)Object.assign(npc,{inventory:{},money:0});
  return {state,relativeId:child.id,command:{npcId:npc.id,operationId:'lab-death',expectedRevision:0,cause:'old-age'}};
 }
