@@ -56,7 +56,18 @@ async function chromium(expression){
    });
    return reply;
   }
-  const result=await send('Runtime.evaluate',{expression:`(async()=>{for(let i=0;i<100&&!globalThis.runWitness;i++)await new Promise(r=>setTimeout(r,50));return await (${expression});})()`,awaitPromise:true,returnByValue:true});
+  // The target list exposes the requested URL before navigation commits.
+  // Wait on a read-only readiness probe; never retry the storage mutation.
+  let ready=false;
+  for(let i=0;i<100&&!ready;i++){
+   try{
+    const probe=await send('Runtime.evaluate',{expression:'document.documentElement?.dataset.ready === "true" && typeof globalThis.runWitness === "function" && location.href === '+JSON.stringify(pageUrl),returnByValue:true});
+    ready=probe.result?.value===true;
+   }catch(error){if(!/Execution context was destroyed|Cannot find (default )?context|Cannot find context/u.test(error.message))throw error;}
+   if(!ready)await delay(100);
+  }
+  if(!ready)throw Error('IndexedDB witness document did not finish loading');
+  const result=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
   if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description??result.exceptionDetails.text);
   // Graceful exit, not a second tab or reload. Each process acquires the same disposable profile.
   ws.send(JSON.stringify({id:++id,method:'Browser.close'}));

@@ -2,7 +2,7 @@ name: Infinite Worlds IndexedDB copy smoke
 on:
   push:
     branches: [qa/061-wedding-android-20261210]
-    paths: [.github/workflows/iw-segmented-copy-browser.yml]
+    paths: [.github/workflows/iw-segmented-copy-browser.yml, .github/iw-android-native-opening/seg-copy-browser/**, .github/iw-android-native-opening/seg-copy-host/**]
 permissions:
   contents: read
 jobs:
