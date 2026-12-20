@@ -20,9 +20,13 @@ function memory(){
  }
  };
 }
-async function fixture(retain){
+async function fixture(retain,related=false){
  const {state}=await createCampaign({genre:'fantasy',seed:42,generations:true,character:{name:'Ана'}});
- ensureFamily(state);const npc=state.npcs[0];
+ const kin=ensureFamily(state);const npc=state.npcs[0];
+ if(related){
+  npc.age=66; state.npcs[1].age=28;
+  kin.people[state.npcs[1].id][kin.people[npc.id].profile.parentRole]=npc.id;
+ }
  if(!retain)Object.assign(npc,{inventory:{},money:0});
  return {state,command:{npcId:npc.id,operationId:'lab-death',expectedRevision:0,cause:'old-age'}};
 }
@@ -39,4 +43,16 @@ for(const retain of [false,true])test('reopened committed world retains exact au
  assert.equal(view.state.npcs.find(n=>n.id===command.npcId).alive,false);
  assert.equal(view.completion.outcomes.estate,retain?'pending':'complete');
  await assert.rejects(lab.commitDeath(state.id,command),/initial lab head/);
+});
+
+test('verified archive roundtrip feeds a real turn and preserves a deceased parent',async()=>{
+ const store=createSegmentStore(memory()),lab=createLifecycleLab(store),{state,command}=await fixture(false,true);
+ await lab.seedFixture(state);await lab.commitDeath(state.id,command);
+ const witness=await lab.compareArchiveTurn(state.id,state.npcs[1].id);
+ assert.equal(witness.revision,2);
+ assert.equal(witness.relative.id,command.npcId);
+ assert.equal(witness.relative.alive,false);
+ assert.equal(witness.foreignRejected,true);
+ assert.equal(witness.unverifiedRejected,true);
+ assert.equal((await store.checkpoint(state.id)).manifest.revision,1);
 });

@@ -38,7 +38,7 @@ jobs:
           s=a.read_text().replace('/indexeddb-witness.html','/lifecycle-witness.html')
           start=s.index(' if(!after.cold')
           stop=s.index(' await writeFile',start)
-          b.write_text(s[:start]+''' if(!after.cold||after.exactHeads!==2||!after.completedCandidate||!after.retainedEstateDeferred||!after.uncommittedProofRejected)throw Error('incomplete lifecycle evidence');
+          b.write_text(s[:start]+''' if(!after.cold||after.exactHeads!==2||!after.familyTurn||!after.completedCandidate||!after.retainedEstateDeferred||!after.uncommittedProofRejected)throw Error('incomplete lifecycle evidence');
            const report={...after,heads:before.worlds.map(w=>w.head)};
           '''+s[stop:])
           PY
