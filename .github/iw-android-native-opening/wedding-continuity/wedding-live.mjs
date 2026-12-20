@@ -5,6 +5,7 @@ import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {witness} from './wedding-continuity.mjs';
+import {checkOpinion} from './opinion-quality.mjs';
 const run=promisify(execFile),[cli,model]=process.argv.slice(2).map(p=>resolve(p));
 assert.ok(cli&&model);
 assert.equal(execFileSync('sha256sum',[model],{encoding:'utf8'}).split(' ')[0],
@@ -25,8 +26,7 @@ try{
   ms=Math.round(performance.now()-start);
   liveLine=stdout.trim().replace(/\s*\[end of text\]$/u,'');
   console.log(JSON.stringify({checkpoint:'actual-model',ms,speakerRole,liveLine}));
-  assert.ok(/довер/iu.test(liveLine), 'response does not address trust');
-  assert.match(liveLine,/(?:(?:^|\s)нет(?:[,!.]|\s|$)|не\s+(?:достат|гарантир|означа|могу|готов|довер)|пока|времен|поступк)/iu);
+  checkOpinion(liveLine);
   return {kind:'opinion',reply:liveLine};
  });
  console.log(JSON.stringify({...result,actualModel:true,ms,speakerRole}));

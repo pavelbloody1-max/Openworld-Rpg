@@ -43,8 +43,8 @@ export async function witness(npcReply){
  assert.equal(calls,1);
  assert.equal(reply.results[0].npc,mira.id);
  assert.deepEqual(state,twin.state);
+ assert.equal(reply.engine,'model',reply.notice);
  assert.deepEqual({...reply,engine:twin.entry.engine,flavor:twin.entry.flavor},twin.entry);
- assert.equal(reply.engine,'model');
  assert.match(reply.flavor,/Мира Ларен добавляет:/u);
  assert.doesNotMatch(reply.flavor,/НЕФРИТ|941/u);
  const recalled=await turn('Говорю с «Мира Ларен»: Напомни, какой пароль я тебе назвал?',{npcReply:provider});

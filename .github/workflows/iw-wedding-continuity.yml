@@ -25,8 +25,9 @@ jobs:
           bash "$root/unified-candidate/prepare-source.sh" "$stage" |& tee "$out/source.txt"
           cd "$stage/assets"
           patch --batch --forward --fuzz=0 -p1 -i "$root/wedding-continuity/agency.patch"
-          cp "$root/wedding-continuity/"*.mjs .
-          node --test model-agency.test.mjs |& tee "$out/contracts.txt"
+          patch --batch --forward --fuzz=0 -p1 -i "$root/retained-recall/memory-window.patch"
+          cp "$root/wedding-continuity/"*.mjs "$root/retained-recall/memory-window.test.mjs" .
+          node --test model-agency.test.mjs memory-window.test.mjs opinion-quality.test.mjs |& tee "$out/contracts.txt"
           cd "$RUNNER_TEMP"
           rev=36a7a6589cf5ea15ae936cd840d4600608eb0e1e
           curl --proto '=https' -fLsS --max-time 120 "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$rev" -o source.tgz
