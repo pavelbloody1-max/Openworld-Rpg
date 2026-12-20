@@ -1,0 +1,49 @@
+name: Infinite Worlds IndexedDB Worlds menu pilot
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-segmented-copy-ui.yml, .github/iw-android-native-opening/seg-copy-ui/**]
+permissions:
+  contents: read
+jobs:
+  menu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Stage a disposable opt-in game
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=.github/iw-android-native-opening
+          staging="$RUNNER_TEMP/iw-pilot"
+          bash "$root/unified-candidate/prepare-source.sh" "$staging"
+          cp "$root/seg-copy-host/segmented-import"{.js,.test.mjs} "$staging/assets/"
+          cp "$root/seg-copy-v2/history-blocks.js" "$staging/assets/game/"
+          cp "$root/seg-copy-v2/manual-copy.test.mjs" "$staging/assets/"
+          for change in history-layout-v2 batch-stage manual-copy succession-copy; do
+            patch --batch --fuzz=0 -p1 -d "$staging/assets" < "$root/seg-copy-v2/$change.patch"
+          done
+          cp "$root/seg-copy-ui/"{lab-library.js,pilot.js,pilot.html} "$staging/assets/"
+          python3 "$root/seg-copy-ui/prepare-pilot.py" "$staging/assets" "$root/seg-copy-browser/run-indexeddb-witness.mjs" "$staging/run.mjs"
+          node --check "$staging/run.mjs"
+          node --check "$staging/assets/pilot.js"
+      - name: Play a turn and restore both snapshots through Worlds menu
+        shell: bash
+        run: |
+          set -euo pipefail
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          "$chrome" --version
+          staging="$RUNNER_TEMP/iw-pilot"
+          timeout 90s node "$staging/run.mjs" "$chrome" "$staging/assets" ui-pilot-evidence.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: segmented-copy-ui-evidence
+          path: ui-pilot-evidence.json
+          if-no-files-found: error
+          retention-days: 7
