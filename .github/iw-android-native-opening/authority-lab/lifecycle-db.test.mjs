@@ -27,7 +27,7 @@ async function fixture(retain,related=false){
   npc.age=66; state.npcs[1].age=28;
   kin.people[state.npcs[1].id][kin.people[npc.id].profile.parentRole]=npc.id;
  }
- if(!retain)Object.assign(npc,{inventory:{},money:0});
+ if(!retain)Object.assign(npc,{inventory:{},money:related?17:0});
  return {state,command:{npcId:npc.id,operationId:'lab-death',expectedRevision:0,cause:'old-age'}};
 }
 for(const retain of [false,true])test('reopened committed world retains exact authority and estate status '+retain,async()=>{
@@ -54,5 +54,10 @@ test('verified archive roundtrip feeds a real turn and preserves a deceased pare
  assert.equal(witness.relative.alive,false);
  assert.equal(witness.foreignRejected,true);
  assert.equal(witness.unverifiedRejected,true);
+ const heir=state.npcs[1];
+ const dead=await lab.openDeath(state.id);
+ assert.equal(dead.state.npcs.find(n=>n.id===heir.id).money,heir.money+17);
+ assert.equal(witness.turn.state.npcs.find(n=>n.id===heir.id).money,heir.money+17);
+ assert.equal(witness.turn.entry.events.some(e=>e.type==='inheritance'),false);
  assert.equal((await store.checkpoint(state.id)).manifest.revision,1);
 });

@@ -97,7 +97,7 @@ export function createLifecycleLab(store){
    const kin=familyContextFor(projected.state,relativeId);
    const relative=[kin?.mother,kin?.father].find(npc=>npc?.id===historical.id);
    check(relative&&!relative.alive,'lost deceased parent relation');
-   return {revision:projected.state.revision,relative,foreignRejected,unverifiedRejected};
+   return {revision:projected.state.revision,relative,foreignRejected,unverifiedRejected,turn:projected};
   }
  });
 }
