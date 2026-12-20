@@ -1,3 +1,4 @@
+import {switchHero} from './game/succession.js';
 import {createCampaign,playTurn} from './game/session.js';
 import {openLibrary,encodeSave,encodeSaveFile} from './game/save.js';
 import {openPersistenceIndexedDB,createSegmentStore} from './game/persistence-storage.js';
@@ -36,7 +37,14 @@ globalThis.runWitness=async expected=>{
    same({...fork.state,id:first.id},sourcePin.state,'manual fork world changed');
    same(fork.history.map(r=>({...r,campaignId:first.id})),sourcePin.history,'manual fork journal changed');
    same(await encode(await ordinary.load(expected.sourceId)),expected.source,'legacy changed on manual fork');
-   return {cold:true,exactCopies:expected.copies.length,ordinaryUnchanged:true,missingTargetRejected:true,manualRestore:true};
+   const succession=await bind(expected.successor.id);
+   same(await encode(await succession.load(expected.successor.id)),expected.successor.current,'successor head changed after restart');
+   const predecessor=await succession.load(expected.successor.id,'succession');
+   same(await encode(predecessor),expected.successor.previous,'pre-switch pin changed after restart');
+   const oldHeroCopy=await ordinary.importCopy(predecessor);
+   if(oldHeroCopy.state.id===expected.successor.id||oldHeroCopy.state.id===expected.sourceId)throw Error('pre-switch ID reused');
+   same((await ordinary.load(oldHeroCopy.state.id)).state.hero.id,predecessor.state.hero.id,'wrong restored hero');
+   return {successionRestore:true,cold:true,exactCopies:expected.copies.length,ordinaryUnchanged:true,missingTargetRejected:true,manualRestore:true};
   }
   const created=await createCampaign({genre:'fantasy',seed:42,authoredStart:true,description:'Тихий день.'});
   await ordinary.append(created.state,created.entry,null);
@@ -94,7 +102,24 @@ globalThis.runWitness=async expected=>{
    copies.push({format,id,fileSha,save,manualSave,turns:fixture.history.length+1,blocks:blocks.segments.length,seedBatches});
   }
   if(!integrityRollback)throw Error('missing failed-batch witness');
-  return {sourceId,source,copies,integrityRollback};
+  const heirWorld=await createCampaign({genre:'fantasy',seed:42,generations:true,character:{name:'Ана'}});
+  const packet=await encodeSaveFile(heirWorld.state,[heirWorld.entry],{compressed:true});
+  const {campaignId:id}=await seedSegmentedSaveCopy(store,packet);
+  const family=await bind(id),prior=await family.load(id);
+  const heir=prior.state.npcs.find(npc=>npc.alive);
+  const switchTurn=switchHero(prior.state,{targetId:heir.id,reason:'choice',confirmed:true});
+  const oldHead=await store.checkpoint(id);
+  const wrongPredecessor='0'.repeat(64);
+  await rejects(()=>store.save({campaignId:id,transactionId:'wrong-predecessor',expectedRevision:0,revision:1,preSwitch:wrongPredecessor,
+    components:[{name:'world',version:1,segments:[switchTurn.state]}]}),/predecessor mismatch/u);
+  same((await store.checkpoint(id)).sha256,oldHead.sha256,'bad predecessor changed current head');
+  same(await store.readPin(id,'pre-switch'),null,'bad predecessor changed pin');
+  await family.append(switchTurn.state,switchTurn.entry,prior.state.revision,{checkpoint:true});
+  await rejects(()=>family.append(switchTurn.state,switchTurn.entry,prior.state.revision,{checkpoint:true}),/Кампания изменилась/u);
+  same((await family.load(id)).state.hero.id,heir.id,'switch did not persist the heir');
+  const current=await encode(await family.load(id)),previous=await encode(await family.load(id,'succession'));
+  same(previous,await encode(prior),'wrong predecessor snapshot');
+  return {sourceId,source,copies,integrityRollback,successor:{id,current,previous}};
  } finally {backend.close();}
 };
 document.documentElement.dataset.ready='true';

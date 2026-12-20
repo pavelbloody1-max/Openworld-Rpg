@@ -1,0 +1,142 @@
+--- a/game/persistence-storage.js
++++ b/game/persistence-storage.js
+@@ -16,11 +16,15 @@
+   if(Boolean(backend.beginStage)!==Boolean(backend.finishStage))throw new TypeError('incomplete staging contract');
+   if(typeof batchStages!=='boolean'||(batchStages&&(!backend.beginStage||typeof backend.putChunks!=='function')))throw TypeError('batch staging unavailable');
+   function identity(m){if(!id(m.campaignId)||!id(m.transactionId)||!revision(m.revision)||!(m.expectedRevision===null?m.revision===0:revision(m.expectedRevision)&&m.revision===m.expectedRevision+1))throw Error('invalid revision or identity');}
++  function checkPreSwitch(m){
++    if(m.preSwitch!==undefined&&(typeof m.preSwitch!=='string'||!hashPattern.test(m.preSwitch)||
++      m.expectedRevision===null))throw Error('invalid pre-switch predecessor');
++  }
+   async function check(record){
+     if(!record?.manifest||typeof record.sha256!=='string')throw Error('manifest format');
+     const expected=record.sha256,encoded=canonicalPersistenceBytes(record.manifest,{maxBytes:maxManifestBytes});
+     const m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(encoded));
+-    if(m.format!=='iw-segment-experiment'||m.version!==1)throw Error('manifest format');identity(m);
++    if(m.format!=='iw-segment-experiment'||m.version!==1)throw Error('manifest format');identity(m);checkPreSwitch(m);
+     if(!Array.isArray(m.components)||!m.components.length||m.components.length>maxSegments)throw Error('component list');
+     checkComponents(m.components);
+     let total=0,count=0;const names=new Set();
+@@ -36,9 +40,12 @@
+   }
+   return {
+     async save(input,{signal}={}){
+-      signal?.throwIfAborted();identity(input);if(!Array.isArray(input.components)||!input.components.length||input.components.length>maxSegments)throw Error('component list');
++      signal?.throwIfAborted();identity(input);checkPreSwitch(input);
++      if(input.preSwitch!==undefined&&backend.supportsPreSwitch!==true)throw Error('pre-switch pin unavailable');
++      if(!Array.isArray(input.components)||!input.components.length||input.components.length>maxSegments)throw Error('component list');
+       checkComponents(input.components);
+       const m={format:'iw-segment-experiment',version:1,campaignId:input.campaignId,transactionId:input.transactionId,expectedRevision:input.expectedRevision,revision:input.revision,components:[],totalBytes:0};
++      if(input.preSwitch!==undefined)m.preSwitch=input.preSwitch;
+       const names=new Set();let count=0;
+       const stage=backend.beginStage?await backend.beginStage(m.campaignId,m.transactionId):undefined;
+       let batch=[],pendingBytes=0;
+@@ -131,6 +138,7 @@
+     });
+   }
+   return {
++    supportsPreSwitch:true,
+     close:()=>db.close(),
+     beginStage:(campaignId,transactionId)=>transaction(['stages'],'readwrite',async({stages})=>{
+       checkedId(campaignId);checkedId(transactionId);if(await request(stages.count(range(campaignId)))>=stageLimit)throw Error('too many pending stages');
+@@ -178,11 +186,19 @@
+     getHead:campaignId=>transaction(['heads'],'readonly',({heads})=>request(heads.get(campaignId))),
+     lookup:(campaignId,txId)=>transaction(['receipts'],'readonly',({receipts})=>request(receipts.get([campaignId,txId]))),
+     operationStatus:(campaignId,transactionId)=>transaction(['receipts','stages'],'readonly',async({receipts,stages})=>{checkedId(campaignId);checkedId(transactionId);const receipt=await request(receipts.get([campaignId,transactionId]));if(receipt)return {status:'committed',receipt};const pending=await request(stages.getAll(range(campaignId),stageLimit+1));if(pending.length>stageLimit||pending.some(s=>!id(s?.transactionId)))throw Error('unknown stage inventory');return {status:pending.some(s=>s.transactionId===transactionId)?'pending':'absent'};}),
+-    commit:(record,token)=>transaction(['chunks','heads','receipts','stages','orphans','metadata'],'readwrite',async({chunks,heads,receipts,stages,orphans,metadata:meta})=>{
++    commit:(record,token)=>transaction(['chunks','heads','receipts','stages','orphans','metadata','pins'],'readwrite',async({chunks,heads,receipts,stages,orphans,metadata:meta,pins})=>{
+       const m=record.manifest,key=[m.campaignId,m.transactionId],stage=await getStage(stages,m.campaignId,token),refs=new Set(stage.refs);if(stage.transactionId!==m.transactionId)throw Error('stage transaction mismatch');
+       const receipt=await request(receipts.get(key));if(receipt&&receipt.sha256!==record.sha256)throw Error('transaction conflict');
+       const head=await request(heads.get(m.campaignId));if(!receipt&&(head?.current.manifest.revision??null)!==m.expectedRevision)throw Error('revision conflict');
+       for(const c of m.components)for(const s of c.segments){if(!refs.has(s.sha256)||await request(chunks.getKey([m.campaignId,s.sha256]))===undefined)throw Error('missing staged chunk');await request(orphans.delete([m.campaignId,s.sha256]));}
++      if(!receipt&&m.preSwitch!==undefined){
++        const prior=head?.current;
++        if(!prior||prior.sha256!==m.preSwitch||prior.manifest.campaignId!==m.campaignId)throw Error('predecessor mismatch');
++        const priorTx=prior.manifest.transactionId;
++        const confirmed=await request(receipts.get([m.campaignId,priorTx]));
++        if(!confirmed||confirmed.sha256!==prior.sha256)throw Error('unconfirmed checkpoint');
++        await request(pins.put(priorTx,[m.campaignId,'pre-switch']));
++      }
+       if(!receipt){await request(heads.put({current:record,previous:head?.current??null},m.campaignId));await request(receipts.add(record,key));await request(meta.put(metadata(record),m.campaignId));}
+       await request(stages.delete([m.campaignId,token]));return receipt??record;
+     })
+--- a/game/save-copy-bridge.js
++++ b/game/save-copy-bridge.js
+@@ -3,7 +3,7 @@
+ import { historyBlocks,readHistoryBlock } from './history-blocks.js';
+ 
+ const conflict='Кампания изменилась в другой вкладке. Загрузите её снова.';
+-const unsupported='Снимки перед сменой героя и смена героя для тестовой копии пока недоступны.';
++const checkpointMissing='Снимок перед сменой героя не найден.';
+ const manualMissing='Ручной снимок не найден.';
+ const component=(name,version,segments)=>({name,version,segments});
+ async function records(store,head,name,version){
+@@ -26,8 +26,8 @@
+   if(!store||!(/^[a-zA-Z0-9._-]{1,128}$/.test(campaignId??'')))throw TypeError('Неверные настройки тестового хранилища.');
+   let updated=0;
+   async function snapshot(manual=false){
+-    const head=manual?await store.readPin?.(campaignId,'manual'):await store.checkpoint(campaignId);
+-    if(!head)throw Error(manual?manualMissing:'Перенесённая кампания не найдена.');
++    const head=manual?await store.readPin?.(campaignId,manual==='succession'?'pre-switch':'manual'):await store.checkpoint(campaignId);
++    if(!head)throw Error(manual==='succession'?checkpointMissing:manual?manualMissing:'Перенесённая кампания не найдена.');
+     return snapshotPin(head);
+   }
+   async function snapshotPin(head){
+@@ -50,21 +50,25 @@
+       const {state}=await snapshot();
+       const pinned=await store.readPin?.(campaignId,'manual');
+       const manual=pinned?(await snapshotPin(pinned)).state.revision:null;
++      const prior=await store.readPin?.(campaignId,'pre-switch');
++      const preSwitch=prior?(await snapshotPin(prior)).state.revision:null;
+       return [...rows,{id:state.id,name:state.world.name,genre:state.world.genre,hero:state.hero.name,
+-        revision:state.revision,updated,manual,preSwitch:null}].sort((a,b)=>b.updated-a.updated);
++        revision:state.revision,updated,manual,preSwitch}].sort((a,b)=>b.updated-a.updated);
+     },
+     async load(id,manual=false){
+       if(id!==campaignId)return standard.load(id,manual);
+-      if(manual&&manual!==true)throw Error(unsupported);
++      if(manual&&manual!==true&&manual!=='succession')throw Error('Неизвестный тип снимка.');
+       const {state,history}=await snapshot(manual);
+       return {state,history,recovered:false};
+     },
+     async append(state,entry,expected,options={}){
+       if(state.id!==campaignId)return standard.append(state,entry,expected,options);
+-      if(options.checkpoint)throw Error(unsupported);
+       const before=await snapshot();
+       if(expected!==before.state.revision)throw Error(conflict);
+-      if(state.hero.id!==before.state.hero.id)throw Error(unsupported);
++      const switched=state.hero.id!==before.state.hero.id;
++      if(options.checkpoint&&!switched)throw Error('Контрольная точка требует смены героя.');
++      if(switched&&!entry.events?.some(event=>event.type==='succession'&&event.actors.length===2&&
++        event.actors[0]===before.state.hero.id&&event.actors[1]===state.hero.id))throw Error('В журнале отсутствует смена героя.');
+       const history=[...before.history,entry],policy=policyFor?.(state,history);
+       validateEntry(entry);validateState(state,policy);validateTransition(before.state,state,policy);validateHistory(state,history);
+       const expectedRevision=before.head.manifest.revision;
+@@ -73,7 +77,8 @@
+       // CAS on the separate physical revision also protects callers that read
+       // the same head concurrently, not only callers already known to be stale.
+       try{
+-        await store.save({campaignId,transactionId:'game-turn-'+crypto.randomUUID(),expectedRevision,revision:expectedRevision+1,components:[
++        await store.save({campaignId,transactionId:'game-turn-'+crypto.randomUUID(),expectedRevision,revision:expectedRevision+1,
++          ...(switched?{preSwitch:before.head.sha256}:{}),components:[
+           component('world',1,[state]),component('history',2,historyBlocks(history)),component('legacy-fork-receipt',2,[before.proof])
+         ]});
+       }catch(error){if(error?.message==='revision conflict')throw Error(conflict);throw error;}
+--- a/manual-copy.test.mjs
++++ b/manual-copy.test.mjs
+@@ -16,7 +16,7 @@
+  async pinHead(id,label,expected){
+   if(head?.current.sha256!==expected.sha256||head.current.manifest.campaignId!==id)throw Error('revision conflict');
+   pin=receipts.get(id+expected.manifest.transactionId);return pin;
+- },async readPin(){return pin;}
++ },async readPin(id,label){return label==='manual'?pin:null;}
+  };
+ }
+ test('manual copy snapshots preserve old rows across append and reject stale save',async()=>{
+@@ -34,5 +34,5 @@
+  assert.deepEqual(await lib.load(id,true),atStart);
+  await assert.rejects(lib.checkpoint(id,0),/Кампания изменилась/u);
+  assert.equal((await lib.load(id)).state.revision,1);
+- await assert.rejects(lib.load(id,'succession'),/смена героя/u);
++ await assert.rejects(lib.load(id,'succession'),/Снимок перед сменой героя не найден/u);
+ });
