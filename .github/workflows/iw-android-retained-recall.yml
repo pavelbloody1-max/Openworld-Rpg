@@ -1,0 +1,60 @@
+name: Infinite Worlds Android retained NPC recall
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-android-retained-recall.yml, .github/iw-android-native-opening/retained-recall-android/**]
+permissions:
+  contents: read
+jobs:
+  retained-recall:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Prepare exact source and authored recall worlds
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=.github/iw-android-native-opening
+          suite="$root/retained-recall-android"
+          stage="$RUNNER_TEMP/iw-retained-stage"
+          fixture="$RUNNER_TEMP/iw-retained-fixture"
+          evidence="$RUNNER_TEMP/iw-retained-evidence"
+          pattern="$RUNNER_TEMP/iw-retained-pattern"
+          mkdir -p "$fixture" "$evidence" "$pattern"
+          bash "$root/unified-candidate/prepare-source.sh" "$stage" | tee "$evidence/source.txt"
+          patch --batch --forward --fuzz=0 -p1 -d "$stage/assets" -i "$GITHUB_WORKSPACE/$root/retained-recall/memory-window.patch"
+          cp "$root/retained-recall/memory-window.test.mjs" "$suite/fixture.mjs" "$stage/assets/"
+          node --test "$stage/assets/memory-window.test.mjs" | tee "$evidence/memory.txt"
+          node "$stage/assets/fixture.mjs" "$fixture" | tee "$evidence/fixture.txt"
+          archive=.github/iw-android-offline-save-preview/payload.tgz
+          printf '%s  %s\n' 6267e1ec98cf410f1bd95f435ded51c394036f46d745712eeae07077d5158aea "$archive" | sha256sum -c -
+          tar --extract --gzip --no-same-owner --file="$archive" --directory="$pattern"
+          python3 "$suite/prepare.py" "$stage" "$pattern" "$suite"
+          bash -n "$stage/run-retained.sh"
+      - name: Check two real taps and cold recall on a disposable emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/iw-retained-evidence"
+          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
+          bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/iw-android-home"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          timeout 15m bash "$RUNNER_TEMP/iw-retained-stage/run-retained.sh" "$out" "$RUNNER_TEMP/iw-retained-fixture" |& tee "$out/run.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-retained-recall-evidence
+          path: |
+            ${{ runner.temp }}/iw-retained-evidence/*.txt
+            ${{ runner.temp }}/iw-retained-evidence/*.png
+            ${{ runner.temp }}/iw-retained-evidence/*.xml
+            ${{ runner.temp }}/iw-retained-evidence/witness.json
+          retention-days: 7
