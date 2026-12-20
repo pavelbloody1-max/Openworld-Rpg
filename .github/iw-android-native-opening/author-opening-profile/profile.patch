@@ -1,0 +1,57 @@
+--- a/game/opening-resident.js
++++ b/game/opening-resident.js
+@@ -1,6 +1,21 @@
+ import {npcNameKey} from './util.js';
+ 
+ const personName=/^[А-ЯЁ][а-яё]{1,22} [А-ЯЁ][а-яё]{1,24}$/u;
++// Reserved author declaration in the existing offline scenario field.
++export function authoredOpeningResident(source) {
++  if(typeof source!=='string')return null;
++  const lines=source.trim().split(/\r?\n/u);
++  const marker=/^\s*Персонаж\s*:/iu;
++  const declarations=lines.filter(line=>marker.test(line));
++  if(!declarations.length)return null;
++  const parsed=/^\s*Персонаж\s*:\s*([^|]+)\|([^|]+)$/iu.exec(lines[0]);
++  const name=parsed?.[1].trim(), occupation=parsed?.[2].trim();
++  if(declarations.length!==1||!name||!personName.test(name)
++    ||!occupation||occupation.length>80||!/^\p{L}[\p{L}\p{M} -]*$/u.test(occupation))
++    throw Error('Персонаж: укажите в первой строке одно имя и роль через |.');
++  return {name,occupation};
++}
++
+ export function validateOpeningResident(response,state) {
+   if(response===null||typeof response!=='object'||Array.isArray(response)||
+     Object.keys(response).length!==1||!Object.hasOwn(response,'name')||
+--- a/game/session.js
++++ b/game/session.js
+@@ -1,4 +1,4 @@
+-import { requestOpeningResident } from './opening-resident.js';
++import { authoredOpeningResident, requestOpeningResident } from './opening-resident.js';
+ import { groundedSceneBeat } from './scene-beat.js';
+ import { groundedQuestAdvice } from './quest-advice.js';
+ import { groundedNpcInitiative } from './npc-initiative.js';
+@@ -89,7 +89,13 @@
+     const age=Number(input.character?.age);
+     if(Number.isInteger(age)&&age>180&&age<=10000)state.hero.age=age;
+   }
+-  if(!ai&&input.authoredStart===true&&premise&&typeof openingResident==='function'){
++  const authorNpc=!ai&&input.authoredStart===true?authoredOpeningResident(input.description):null;
++  if(authorNpc){
++    const key=npcNameKey(authorNpc.name);
++    if(npcNameKey(state.hero.name)===key||state.npcs.slice(1).some(npc=>npcNameKey(npc.name)===key))
++      throw Error('Персонаж: имя уже принадлежит герою или другому жителю.');
++    Object.assign(state.npcs[0],authorNpc);
++  }else if(!ai&&input.authoredStart===true&&premise&&typeof openingResident==='function'){
+     const name=await requestOpeningResident(openingResident,state);
+     if(name){state.npcs[0].name=name;engine='model';}
+     else{engine='fallback';notice='Офлайн-модель не предложила подходящее имя. Условия игрока сохранены.';}
+--- a/game/validation.js
++++ b/game/validation.js
+@@ -173,6 +173,7 @@
+     &&integer(state.factionRelation,-100,100),'Некорректное состояние фракций.');
+   requireThat(npcs.every(x=>placeExists(x.location)&&alive(x)&&key(npcRoles,x.role)
+     &&['name','biography','personality','motivation','emotion','mood'].every(k=>text(x[k],400))
++    &&(x.occupation===undefined||text(x.occupation,80))
+     &&integer(x.age)&&integer(x.money)&&bag(x.inventory)&&typeof x.met==='boolean'
+     &&(x.equipment===undefined||(list(x.equipment,2,i=>['tool','gear'].includes(i)&&key(x.inventory,i))&&distinct(x.equipment)))
+     &&(x.skills===undefined||stats(x.skills))

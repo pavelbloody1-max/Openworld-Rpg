@@ -1,0 +1,5 @@
+# Explicit authored opening NPC (isolated QA)
+Use one optional exact first line in existing offline New World description: `Персонаж: Мира Ларен | генерал`. It is an explicit author declaration, not a heuristic over free prose, and does not add a control. Validate bounded name/occupation and reject malformed, ambiguous or hero/other-NPC duplicates. Author declaration applies to initial co-located NPC with stable ID; occupation is descriptive, not a rewrite of simulation role, items, or relations. Leave legacy and arbitrary prose unmodified, including model duplicate defense. Leave native/remote AI packets unchanged; do not claim the model knows the title. This is a QA trial, not the finished free-prose path.
+1. Add red tests against exact unified source: ordinary campaign, cold codec and profile card; control with no declaration; malformed/duplicates; unrelated NPC.
+2. Parse explicit declaration in game/opening-resident.js, bind through existing offline createCampaign, validate optional role text on loads. No UI buttons.
+3. Re-run diagnostic and unified checks; persist as an isolated patch and test payload, not a release.
