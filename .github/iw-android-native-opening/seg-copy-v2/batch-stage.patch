@@ -1,0 +1,93 @@
+--- a/game/persistence-storage.js
++++ b/game/persistence-storage.js
+@@ -1,18 +1,20 @@
+ import {canonicalPersistenceBytes,persistenceLimit} from './persistence-serializer.js';
+ const MiB=1024*1024;
++const batchCount=8,batchBytes=4*MiB;
+ const id=x=>typeof x==='string'&&/^[a-zA-Z0-9._-]{1,128}$/.test(x);
+ const hashPattern=/^[a-f0-9]{64}$/;
+ const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+ const revision=x=>Number.isSafeInteger(x)&&x>=0;
+ // Experimental physical layout, NOT a new global save format. Backend commit must
+ // atomically compare the head, publish the manifest and persist the receipt.
+-export function createSegmentStore(backend,{maxSegmentBytes=4*MiB,maxTotalBytes=512*MiB,maxSegments=2048,maxManifestBytes=4*MiB,componentVersions,requiredComponents=[]}={}){
++export function createSegmentStore(backend,{maxSegmentBytes=4*MiB,maxTotalBytes=512*MiB,maxSegments=2048,maxManifestBytes=4*MiB,componentVersions,requiredComponents=[],batchStages=false}={}){
+   for(const [x,n] of [[maxSegmentBytes,'segment'],[maxTotalBytes,'total'],[maxSegments,'segments'],[maxManifestBytes,'manifest']])persistenceLimit(x,n);
+   for(const method of ['putChunk','getChunk','getHead','lookup','commit'])if(typeof backend?.[method]!=='function')throw new TypeError('backend '+method);
+   const allowed=componentVersions===undefined?null:new Map(Object.entries(componentVersions).map(([name,versions])=>{if(!id(name)||!Array.isArray(versions)||!versions.length||versions.some(v=>!Number.isSafeInteger(v)||v<1))throw Error('invalid component version policy');return [name,new Set(versions)];}));
+   const required=new Set(requiredComponents);if(!Array.isArray(requiredComponents)||[...required].some(name=>!id(name)||allowed&&!allowed.has(name)))throw Error('invalid required components');
+   function checkComponents(components){const seen=new Set();for(const c of components){if(!c||!id(c.name)||seen.has(c.name)||!Number.isSafeInteger(c.version)||c.version<1||allowed&&!allowed.get(c.name)?.has(c.version))throw Error('invalid component version or identity');seen.add(c.name);}for(const name of required)if(!seen.has(name))throw Error('missing required component');}
+   if(Boolean(backend.beginStage)!==Boolean(backend.finishStage))throw new TypeError('incomplete staging contract');
++  if(typeof batchStages!=='boolean'||(batchStages&&(!backend.beginStage||typeof backend.putChunks!=='function')))throw TypeError('batch staging unavailable');
+   function identity(m){if(!id(m.campaignId)||!id(m.transactionId)||!revision(m.revision)||!(m.expectedRevision===null?m.revision===0:revision(m.expectedRevision)&&m.revision===m.expectedRevision+1))throw Error('invalid revision or identity');}
+   async function check(record){
+     if(!record?.manifest||typeof record.sha256!=='string')throw Error('manifest format');
+@@ -39,12 +41,25 @@
+       const m={format:'iw-segment-experiment',version:1,campaignId:input.campaignId,transactionId:input.transactionId,expectedRevision:input.expectedRevision,revision:input.revision,components:[],totalBytes:0};
+       const names=new Set();let count=0;
+       const stage=backend.beginStage?await backend.beginStage(m.campaignId,m.transactionId):undefined;
++      let batch=[],pendingBytes=0;
++      async function flush(){
++        if(!batch.length)return;
++        signal?.throwIfAborted();await backend.putChunks(m.campaignId,batch,stage);
++        batch=[];pendingBytes=0;
++      }
+       try{
+       for(const c of input.components){if(!id(c.name)||names.has(c.name)||!Number.isSafeInteger(c.version)||c.version<1)throw Error('invalid component');names.add(c.name);
+         const descriptor={name:c.name,version:c.version,segments:[]};m.components.push(descriptor);
+         for await(const value of c.segments){signal?.throwIfAborted();if(++count>maxSegments)throw Error('segment count limit');
+           const bytes=canonicalPersistenceBytes(value,{maxBytes:maxSegmentBytes,rejectCredentials:true,signal});m.totalBytes+=bytes.length;if(m.totalBytes>maxTotalBytes)throw Error('total size limit');
+-          const sha256=await hash(bytes);signal?.throwIfAborted();await backend.putChunk(m.campaignId,sha256,bytes,stage);descriptor.segments.push({sha256,bytes:bytes.length});}}
++          const sha256=await hash(bytes);signal?.throwIfAborted();if(batchStages&&bytes.length<=batchBytes){
++            if(batch.length===batchCount||pendingBytes+bytes.length>batchBytes)await flush();
++            batch.push({sha:sha256,bytes});pendingBytes+=bytes.length;
++          }else{
++            await flush();signal?.throwIfAborted();await backend.putChunk(m.campaignId,sha256,bytes,stage);
++          }
++          descriptor.segments.push({sha256,bytes:bytes.length});}}
++      await flush();
+       const record={manifest:m,sha256:await hash(canonicalPersistenceBytes(m,{maxBytes:maxManifestBytes}))};signal?.throwIfAborted();
+       // Once commit begins cancellation cannot imply rollback; use lookup on uncertain acknowledgement.
+       return await backend.commit(record,stage);
+@@ -84,6 +99,25 @@
+   const stageLimit=128,chunkLimit=2048;
+   function checkedId(c){if(!id(c))throw Error('invalid identity');}
+   async function getStage(stages,c,t){checkedId(c);checkedId(t);const stage=await request(stages.get([c,t]));if(!stage)throw Error('missing stage');return stage;}
++  function stageChunks(campaignId,items,token){
++    if(!Array.isArray(items)||items.length<1||items.length>batchCount)throw Error('invalid chunk batch');
++    let total=0;
++    for(const entry of items){
++      if(!entry||!hashPattern.test(entry.sha)||!(entry.bytes instanceof Uint8Array)||!entry.bytes.length||
++        (total+=entry.bytes.length)>batchBytes)throw Error('invalid chunk');
++    }
++    return transaction(['chunks','stages','orphans'],'readwrite',async({chunks,stages,orphans})=>{
++      const stage=await getStage(stages,campaignId,token),refs=new Set(stage.refs);
++      for(const {sha,bytes} of items){
++        const key=[campaignId,sha],old=await request(chunks.get(key));
++        if(old===undefined){await request(chunks.add(bytes.slice(),key));await request(orphans.add(true,key));}
++        else if(!(old instanceof Uint8Array)||old.length!==bytes.length||old.some((v,i)=>v!==bytes[i]))throw Error('existing chunk integrity');
++        refs.add(sha);
++        if(refs.size>chunkLimit)throw Error('stage segment limit');
++      }
++      if(refs.size!==stage.refs.length)await request(stages.put({...stage,refs:[...refs]},[campaignId,token]));
++    });
++  }
+   return {
+     close:()=>db.close(),
+     beginStage:(campaignId,transactionId)=>transaction(['stages'],'readwrite',async({stages})=>{
+@@ -94,13 +128,8 @@
+     // No automatic expiry; a crashed attempt remains protected until trusted host abandons it.
+     finishStage:(campaignId,token)=>transaction(['stages'],'readwrite',({stages})=>{checkedId(campaignId);checkedId(token);return request(stages.delete([campaignId,token]));}),
+     pendingStages:campaignId=>transaction(['stages'],'readonly',({stages})=>{checkedId(campaignId);return request(stages.getAllKeys(range(campaignId)));}),
+-    putChunk:(campaignId,sha,bytes,token)=>transaction(['chunks','stages','orphans'],'readwrite',async({chunks,stages,orphans})=>{
+-      const stage=await getStage(stages,campaignId,token),refs=stage.refs;if(!hashPattern.test(sha)||!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>4*MiB)throw Error('invalid chunk');
+-      const key=[campaignId,sha],old=await request(chunks.get(key));
+-      if(old===undefined){await request(chunks.add(bytes.slice(),key));await request(orphans.add(true,key));}
+-      else if(!(old instanceof Uint8Array)||old.length!==bytes.length||old.some((v,i)=>v!==bytes[i]))throw Error('existing chunk integrity');
+-      if(!refs.includes(sha)){if(refs.length>=chunkLimit)throw Error('stage segment limit');refs.push(sha);await request(stages.put(stage,[campaignId,token]));}
+-    }),
++    putChunk:(campaignId,sha,bytes,token)=>stageChunks(campaignId,[{sha,bytes}],token),
++    putChunks:stageChunks,
+     // Only chunks created in v2 and NEVER committed are candidates. Old v1 data,
+     // every committed receipt, all manual/preSwitch/historical pins remain retained.
+     collectOrphans:(campaignId,{after='',limit=128}={})=>transaction(['chunks','stages','orphans','heads','receipts','pins'],'readwrite',async({chunks,stages,orphans,heads,receipts,pins})=>{

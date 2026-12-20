@@ -28,7 +28,9 @@ jobs:
           patch --batch --fuzz=0 -p1 -d "$staging/assets" < "$root/seg-copy-v2/history-layout-v2.patch"
           cp "$root/seg-copy-v2/history-blocks.js" "$staging/assets/game/"
           cp "$root/seg-copy-v2/long-history.test.mjs" "$staging/assets/"
-          node --test "$staging/assets/segmented-import.test.mjs" "$staging/assets/long-history.test.mjs"
+          patch --batch --fuzz=0 -p1 -d "$staging/assets" < "$root/seg-copy-v2/batch-stage.patch"
+          cp "$root/seg-copy-v2/stage-batch.test.mjs" "$staging/assets/"
+          node --test "$staging/assets/"{segmented-import,long-history,stage-batch}.test.mjs
       - name: Verify JSON and GZIP copies across cold Chrome restart
         shell: bash
         run: |

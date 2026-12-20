@@ -80,7 +80,7 @@ try{
  const before=await chromium('runWitness(null)');
  const after=await chromium('runWitness('+JSON.stringify(before)+')');
  if(!after.cold||after.exactCopies!==3||!after.ordinaryUnchanged||!after.missingTargetRejected)throw Error('incomplete browser evidence');
- const report={...after,sourceSha:sha(before.source),copies:before.copies.map(({format,id,fileSha,save,turns,blocks})=>({format,id,fileSha,turns,blocks,saveSha:sha(save)}))};
+ const report={...after,integrityRollback:before.integrityRollback,sourceSha:sha(before.source),copies:before.copies.map(({format,id,fileSha,save,turns,blocks,seedBatches})=>({format,id,fileSha,turns,blocks,seedBatches,saveSha:sha(save)}))};
  await writeFile(output,JSON.stringify(report,null,2)+'\n');
  console.log(report);
 }finally{

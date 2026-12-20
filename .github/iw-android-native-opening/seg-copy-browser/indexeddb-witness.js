@@ -12,7 +12,11 @@ globalThis.runWitness=async expected=>{
  const ordinaryName='iw-qa-legacy-isolated';
  const ordinary=await openLibrary(ordinaryName);
  const backend=await openPersistenceIndexedDB('iw-segments-experiment-qa');
- const store=createSegmentStore(backend);
+ const batches=[];
+ const store=createSegmentStore({...backend,async putChunks(id,items,stage){
+   batches.push(items.length);
+   await backend.putChunks(id,items,stage);
+ }},{batchStages:true});
  const bind=campaignId=>openLibrary(ordinaryName,{segmentedCopy:{store,campaignId}});
  try {
   if(expected){
@@ -32,6 +36,7 @@ globalThis.runWitness=async expected=>{
   await ordinary.append(move.state,move.entry,0);
   const sourceId=move.state.id, base=await ordinary.load(sourceId), source=await encode(base);
   const copies=[];
+  let integrityRollback=false;
   const long={state:{...created.state,revision:4096},history:Array.from({length:4097},(_,revision)=>({...created.entry,revision}))};
   for(const [format,fixture,file] of [
    ['JSON',base,new Blob([source])],
@@ -39,7 +44,9 @@ globalThis.runWitness=async expected=>{
    ['GZIP-4097',long,await encodeSaveFile(long.state,long.history,{compressed:true})]
   ]){
    const fileSha=await digest(file);
+   const start=batches.length;
    const {campaignId:id}=await seedSegmentedSaveCopy(store,file);
+   const seedBatches=batches.slice(start);
    if(id===sourceId||copies.some(copy=>copy.id===id))throw Error('copy id reused');
    const lib=await bind(id), loaded=await lib.load(id);
    same({...loaded.state,id:sourceId},fixture.state,'world fork mismatch');
@@ -48,6 +55,19 @@ globalThis.runWitness=async expected=>{
    same(first.manifest.revision,0,'unexpected initial revision');
    const blocks=first.manifest.components.find(c=>c.name==='history');
    same([blocks.version,blocks.segments.length], [2,Math.ceil(fixture.history.length/128)],'journal layout not packed');
+   if(format==='GZIP-4097'){
+    same(seedBatches,[8,8,8,8,3],'unexpected batch transaction count');
+    const stable=blocks.segments[0].sha256;
+    const novel=new Uint8Array([5,4,3,2,1]);
+    const novelSha=await digest(new Blob([novel]));
+    const token=await backend.beginStage(id,'expected-rejection');
+    try{
+     await rejects(()=>backend.putChunks(id,[{sha:novelSha,bytes:novel},{sha:stable,bytes:new Uint8Array([0])}],token),/existing chunk integrity/u);
+     same(await backend.getChunk(id,novelSha),undefined,'failed batch leaked first chunk');
+     same((await store.checkpoint(id)).manifest.revision,0,'failed batch changed head');
+     integrityRollback=true;
+    }finally{await backend.finishStage(id,token);}
+   }
    const next=await playTurn(loaded.state,'Жду',{history:loaded.history});
    const contender=await bind(id);
    const results=await Promise.allSettled([lib.append(next.state,next.entry,loaded.state.revision),contender.append(next.state,next.entry,loaded.state.revision)]);
@@ -57,9 +77,10 @@ globalThis.runWitness=async expected=>{
    same(await encode(await ordinary.load(sourceId)),source,'legacy changed during append');
    const save=await encode(await lib.load(id));
    same(save,await encode({state:next.state,history:[...loaded.history,next.entry]}),'wrong saved copy');
-   copies.push({format,id,fileSha,save,turns:fixture.history.length+1,blocks:blocks.segments.length});
+   copies.push({format,id,fileSha,save,turns:fixture.history.length+1,blocks:blocks.segments.length,seedBatches});
   }
-  return {sourceId,source,copies};
+  if(!integrityRollback)throw Error('missing failed-batch witness');
+  return {sourceId,source,copies,integrityRollback};
  } finally {backend.close();}
 };
 document.documentElement.dataset.ready='true';
