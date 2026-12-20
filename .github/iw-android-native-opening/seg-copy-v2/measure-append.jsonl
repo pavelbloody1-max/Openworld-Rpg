@@ -1,0 +1,2 @@
+{"fixtureRows":4097,"rowsAfter":4098,"backend":"instrumented memory; actual segment store and bridge","gets":35,"readBytes":2323606,"puts":35,"stagedBytes":2324139,"duplicatePuts":33,"duplicateBytes":2317718,"newPuts":2,"newBytes":6421,"receiptBytes":3653}
+{"fixtureRows":30419,"rowsAfter":30420,"backend":"instrumented memory; actual segment store and bridge","gets":240,"readBytes":17244329,"puts":240,"stagedBytes":17244863,"duplicatePuts":238,"duplicateBytes":17191945,"newPuts":2,"newBytes":52918,"receiptBytes":22515}
