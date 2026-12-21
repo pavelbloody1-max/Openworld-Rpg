@@ -22,9 +22,9 @@ jobs:
           set -euo pipefail
           root=.github/iw-android-native-opening
           staging="$RUNNER_TEMP/iw-lifecycle"
-          bash "$root/unified-candidate/prepare-source.sh" "$staging"
+          bash "$root/combined-candidate/prepare.sh" "$staging"
           cp "$root/authority-lab/"*.mjs "$root/authority-lab/"*.js "$root/authority-lab/"*.html "$staging/assets/"
-          node --test "$staging/assets/"{death-authority,lifecycle-outcomes,lifecycle-db}.test.mjs
+          node --test "$staging/assets/"{death-authority,lifecycle-outcomes,lifecycle-db,lifecycle-codec}.test.mjs
       - name: Prove committed authority across Chrome process restart
         shell: bash
         run: |
@@ -38,7 +38,7 @@ jobs:
           s=a.read_text().replace('/indexeddb-witness.html','/lifecycle-witness.html')
           start=s.index(' if(!after.cold')
           stop=s.index(' await writeFile',start)
-          b.write_text(s[:start]+''' if(!after.cold||after.exactHeads!==2||!after.familyTurn||!after.coldAppendedTurn||!after.completedCandidate||!after.retainedEstateDeferred||!after.uncommittedProofRejected)throw Error('incomplete lifecycle evidence');
+          b.write_text(s[:start]+''' if(!after.cold||after.exactHeads!==2||!after.familyTurn||!after.coldAppendedTurn||!after.strictArchiveRoundtrip||!after.completedCandidate||!after.retainedEstateDeferred||!after.uncommittedProofRejected)throw Error('incomplete lifecycle evidence');
            const report={...after,heads:before.worlds.map(w=>w.head)};
           '''+s[stop:])
           PY

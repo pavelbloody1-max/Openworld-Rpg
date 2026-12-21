@@ -1,7 +1,7 @@
 import {createCampaign} from './game/session.js';
 import {ensureFamily} from './game/households.js';
 import {createSegmentStore,openPersistenceIndexedDB} from './game/persistence-storage.js';
-import {openLibrary} from './game/save.js';
+import {openLibrary,encodeSaveFile,decodeSaveFile} from './game/save.js';
 import {familyContextFor} from './game/family-context.js';
 import {emptyArchive} from './game/npc-archive.js';
 import {prepareLabResidentDeath} from './lifecycle-outcomes.js';
@@ -56,6 +56,10 @@ async function verifyPersistedTurn(id,witness){
  const transfers=loaded.history.flatMap(e=>e.events).filter(e=>e.type==='inheritance'&&e.actors[0]===npcId);
  requireThat(transfers.length===1&&transfers[0].actors.includes(relativeId)&&
    loaded.state.npcs.find(n=>n.id===relativeId)?.money===witness.balance,'estate distributed again or heir changed');
+ const archive=await encodeSaveFile(loaded.state,loaded.history,{compressed:true,persistenceMode:'strict'});
+ const decoded=await decodeSaveFile(archive);
+ requireThat(await exact(decoded)===witness.digest,'strict export changed committed family world');
+ requireThat(await exact(await library.load(id))===witness.digest,'export changed original IndexedDB world');
  return true;
 }
 globalThis.runWitness=async expected=>{
@@ -98,7 +102,7 @@ globalThis.runWitness=async expected=>{
     familyTurn=true;
    }
   }
-  return {cold:true,exactHeads:2,familyTurn,coldAppendedTurn,completedCandidate:true,retainedEstateDeferred:true,uncommittedProofRejected:true};
+  return {cold:true,exactHeads:2,familyTurn,coldAppendedTurn,strictArchiveRoundtrip:coldAppendedTurn,completedCandidate:true,retainedEstateDeferred:true,uncommittedProofRejected:true};
  }finally{backend.close();}
 };
 document.documentElement.dataset.ready='true';
