@@ -1,0 +1,30 @@
+name: Infinite Worlds scoped deep recall host QA
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-deep-recall.yml, .github/iw-android-native-opening/deep-recall/**]
+permissions:
+  contents: read
+jobs:
+  recall:
+    if: ${{ github.event.created == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Apply exact combined source and verify private recall across cold save and succession
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$GITHUB_WORKSPACE/.github/iw-android-native-opening"
+          stage="$RUNNER_TEMP/iw-deep-recall"
+          bash "$root/combined-candidate/prepare.sh" "$stage"
+          cd "$stage/assets"
+          patch --batch --forward --fuzz=0 -p1 < "$root/deep-recall/private-dialogue.patch"
+          cp "$root/deep-recall/deep-recall.test.mjs" .
+          for f in combined-candidate/coupled.test.mjs retained-recall/memory-window.test.mjs wedding-continuity/model-agency.test.mjs author-opening-profile/author-profile.test.mjs author-opening-opinion/opinion-author.test.mjs; do
+            cp "$root/$f" .
+          done
+          node --test ./*.test.mjs

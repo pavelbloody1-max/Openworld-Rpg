@@ -1,0 +1,137 @@
+--- a/game/narrative.js
++++ b/game/narrative.js
+@@ -1,3 +1,4 @@
++import { disclosedPassword } from './private-dialogue.js';
+ import { itemInfo } from './catalog.js';
+ import { byId, cleanText, listText, normalize } from './util.js';
+ import { activeConditions } from './health.js';
+@@ -71,22 +72,21 @@
+ 
+ // An exact password recall is not a statement about money, time, or world state.
+ const recalledPassword=/^[Пп]ароль\s*[:—–-]\s*([\p{Lu}]{2,16}(?:-[\p{Lu}]{2,16}){0,2}-[0-9]{1,6})(?:[.!](?:\s+([\s\S]*))?|$)$/u;
+-const recordedPassword=/^Герой:\s*(?:[Гг]оворю с [^:.!?\r\n]{1,60}:\s*)?[Пп]ароль\s*[:—–-]\s*([\p{Lu}]{2,16}(?:-[\p{Lu}]{2,16}){0,2}-[0-9]{1,6})[.!]?$/u;
+ function knownPasswordReply(speech, priorSpeech) {
+   const match=speech.match(recalledPassword);
+   const suffix=match?.[2]??'';
+   if(!match||stateClaim.test(suffix)||familyClaim.test(suffix))return '';
+   const token=match[1];
+-  if(!priorSpeech.some(item=>item.text.match(recordedPassword)?.[1]===token))return '';
++  if(!priorSpeech.some(item=>disclosedPassword(item.text)===token))return '';
+   // Only print the prior disclosure, not the model's continuation or a claim that the password is valid.
+   return 'Ты называл пароль: '+token+'.';
+ }
+ 
+ // An explicit recall asks what this speaker was told, not whether the code is valid.
+ const asksForKnownPassword=/^(?:говорю с [^:.!?\r\n]{1,60}:\s*)?(?:напомни|повтори|скажи),?\s+какой пароль я тебе назвал[а]?[?.!]?$/iu;
+-export function answerKnownPassword(action,priorSpeech) {
++export function answerKnownPassword(action,priorSpeech,durable=[]) {
+   if(!asksForKnownPassword.test(action.trim()))return '';
+-  const tokens=[...new Set(priorSpeech.map(item=>item.text.match(recordedPassword)?.[1]).filter(Boolean))];
++  const tokens=[...new Set([...durable,...priorSpeech.map(item=>disclosedPassword(item.text)).filter(Boolean)])];
+   if(tokens.length===1)return 'Ты называл пароль: '+tokens[0]+'.';
+   if(tokens.length>1)return 'Ты называл разные пароли. Какой из них ты имеешь в виду?';
+   return 'Я не помню, чтобы ты называл пароль.';
+--- a/game/rules.js
++++ b/game/rules.js
+@@ -1,3 +1,4 @@
++import { retainPassword } from './private-dialogue.js';
+ import { difficulties, findItem, itemIds, itemInfo } from './catalog.js';
+ import { changeItem, train } from './character.js';
+ import { otherResidents, syncAvatar } from './avatars.js';
+@@ -218,6 +219,7 @@
+       const memory=npc.memories.findLast(x=>(x.actorId??'hero')===hero.id&&x.text.includes('Обещание:'));
+       // A refusal is still an encounter, but no conversation took place.
+       const delta=meet(npc,state,success?'Герой: '+text:null,success?5:1);
++      if(success)retainPassword(npc,hero.id,text);
+       const familyTopic=/семь|родител|супруг|дет[яие]|опекун/iu.test(text);
+       const relatives=familyTopic?knownFamilySummary(state,npc.id):'';
+       const reply=success?(relatives?'«'+relatives+'»':memory?'«Помню наш разговор об обещании. Если есть новости, я выслушаю».':
+--- a/game/session.js
++++ b/game/session.js
+@@ -1,3 +1,4 @@
++import { retainedPasswords } from './private-dialogue.js';
+ import { authoredOpeningResident, requestOpeningResident } from './opening-resident.js';
+ import { groundedSceneBeat } from './scene-beat.js';
+ import { groundedQuestAdvice } from './quest-advice.js';
+@@ -209,7 +210,7 @@
+   const priorExactRecallSpeech=previousSpeaker?.memories.filter(item=>item.actorId===state.hero.id)??[];
+   const requestRecall=npc&&results.length===1?answerKnownRequest(action,priorExactRecallSpeech):'';
+   const promiseRecall=npc&&results.length===1?answerKnownPromise(action,before,npc.id):'';
+-  const recall=promiseRecall||requestRecall||(npc&&results.length===1?answerKnownPassword(action,priorExactRecallSpeech):'');
++  const recall=promiseRecall||requestRecall||(npc&&results.length===1?answerKnownPassword(action,priorExactRecallSpeech,retainedPasswords(previousSpeaker,state.hero.id)):'');
+   // This line is verified by the engine, so a rejected model response cannot erase it.
+   let flavor=recall?npc.name+' добавляет: «'+recall+'»':'';
+   if(spokenLine && !recall && typeof npcReply==='function'){
+--- a/game/validation.js
++++ b/game/validation.js
+@@ -1,3 +1,4 @@
++import { validPrivateDialogue } from './private-dialogue.js';
+ import { difficulties, genres, itemIds, npcRoles, skillLabels } from './catalog.js';
+ import { conditions, exposureLimit } from './health.js';
+ import { estateCustomCategories, estateCustomSplits, estatePolicies, validateEstateState } from './estate.js';
+@@ -179,7 +180,7 @@
+     &&(x.skills===undefined||stats(x.skills))
+     &&integer(x.relation,-100,100)&&record(x.relationships)&&record(x.reputation)&&x.reputation.hero===x.relation
+     &&(x.reputation.family===undefined||integer(x.reputation.family,-12,12))
+-    &&receipts(x.memories)&&x.memories.every(item=>actorExists(item.actorId??'hero'))&&list(x.knowledge,100,k=>record(k)&&id(k.id)&&text(k.text,400))
++    &&validPrivateDialogue(x,actorExists,lineage.length+1)&&receipts(x.memories)&&x.memories.every(item=>actorExists(item.actorId??'hero'))&&list(x.knowledge,100,k=>record(k)&&id(k.id)&&text(k.text,400))
+     &&words(x.goals)&&words(x.beliefs)&&Boolean(byId(factions,x.faction))),
+     'Некорректный NPC или инвентарь NPC.');
+   requireThat(npcs.every(npc=>validBirth(npc,state,placeExists,dayOf(state.time))),'Некорректная запись о рождении жителя.');
+@@ -211,7 +212,7 @@
+     const resident=byId(after.npcs,npc.id);
+     const owner=resident?.id===after.hero.id?after.hero:resident;
+     const share=distributed.get(npc.id);
+-    return owner&&['alive','hp','location','age','memories','knowledge','goals','biography','personality','faction']
++    return owner&&['alive','hp','location','age','memories','privateDialoguePasswords','knowledge','goals','biography','personality','faction']
+       .every(key=>sameValue(npc[key],resident[key]))
+       &&sameValue(sumAssets([owner]),sumAssets(share?[npc,share]:[npc]));
+   }),'Имущество или личный профиль жителей расходятся с итогами передачи.');
+@@ -251,7 +252,7 @@
+       &&before.npcs.every(npc=>{
+         const current=byId(after.npcs,npc.id);
+         return current&&current.relation===0&&current.met===false
+-          &&['alive','hp','location','money','inventory','memories','knowledge'].every(key=>sameValue(npc[key],current[key]));
++          &&['alive','hp','location','money','inventory','memories','privateDialoguePasswords','knowledge'].every(key=>sameValue(npc[key],current[key]));
+       }), 'Смена героя нарушила состояние мира.');
+     }
+   }
+--- /dev/null
++++ b/game/private-dialogue.js
+@@ -0,0 +1,36 @@
++const recordedPassword=/^Герой:\s*(?:[Гг]оворю с [^:.!?\r\n]{1,60}:\s*)?[Пп]ароль\s*[:—–-]\s*([\p{Lu}]{2,16}(?:-[\p{Lu}]{2,16}){0,2}-[0-9]{1,6})[.!]?$/u;
++const token = /^[\p{Lu}]{2,16}(?:-[\p{Lu}]{2,16}){0,2}-[0-9]{1,6}$/u;
++export const disclosedPassword = text => text.match(recordedPassword)?.[1];
++
++// Preserve only the evidence needed for exact recall or ambiguity.
++// Rows stay with the listener and are scoped to the hero who spoke.
++export function retainPassword(npc, actor, line) {
++  const value = disclosedPassword('Герой: '+line);
++  if (!value) return;
++  const rows = npc.privateDialoguePasswords ??= [];
++  let row = rows.find(x => x.actor === actor);
++  if (!row) {
++    row = {actor, tokens: []};
++    rows.push(row);
++  }
++  if (row.tokens.length < 2 && !row.tokens.includes(value)) row.tokens.push(value);
++}
++export function retainedPasswords(npc, actor) {
++  return npc?.privateDialoguePasswords?.find(x => x.actor === actor)?.tokens ?? [];
++}
++export function validPrivateDialogue(npc, actorExists, maxActors) {
++  const rows = npc.privateDialoguePasswords;
++  if (rows === undefined) return true;
++  if (!Array.isArray(rows) || !rows.length || rows.length > maxActors) return false;
++  const seen = new Set();
++  for (const row of rows) {
++    if (!row || typeof row !== 'object' || Object.keys(row).length !== 2 ||
++        !Object.hasOwn(row,'actor') || !Object.hasOwn(row,'tokens') ||
++        typeof row.actor !== 'string' || seen.has(row.actor) || !actorExists(row.actor) ||
++        !Array.isArray(row.tokens) || !row.tokens.length || row.tokens.length > 2 ||
++        [...row.tokens].some(x => typeof x !== 'string' || !token.test(x)) ||
++        new Set(row.tokens).size !== row.tokens.length) return false;
++    seen.add(row.actor);
++  }
++  return true;
++}
