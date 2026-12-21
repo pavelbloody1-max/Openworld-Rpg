@@ -21,6 +21,7 @@ export async function witness(respond){
      assert.deepEqual(Object.keys(packet).sort(),['heard','speaker']);
      assert.deepEqual(Object.keys(packet.speaker).sort(),['goal','role']);
      assert.equal(role,authored?'генерал':'merchant');
+     if(authored)assert.equal(packet.speaker.goal,'Учитывать безопасность жителей.');
      assert.doesNotMatch(JSON.stringify(packet),/ЖЕМЧУГ|931|Мира Ларен/u);
      line=await respond(packet);
      return {kind:'opinion',reply:line};
@@ -51,7 +52,9 @@ export function check(pairs){
 if(process.argv[2]==='--mock'){
  const pairs=await witness(packet=>packet.speaker.role==='генерал'
      ?'Безопасность жителей важнее спешки с открытием.':'Ярмарка поможет торговле и восстановит поставки.');
- check(pairs); console.log(JSON.stringify({mode:'mock',pairs}));
+ const generic='Я считаю, что открытие городской ярмарки после бури может быть полезным для восстановления экономики и социального духа.';
+ assert.throws(()=>check([{...pairs[0],line:generic},pairs[1]]),/did not prioritize public safety/u);
+ check(pairs); console.log(JSON.stringify({mode:'mock',pairs,capturedWeakReplyStillFails:true}));
 }else{
  const run=promisify(execFile),[cli,model]=process.argv.slice(2).map(p=>resolve(p));
  assert.ok(cli&&model);

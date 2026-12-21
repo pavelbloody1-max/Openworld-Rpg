@@ -19,6 +19,7 @@ test('only the author-confirmed current speaker gets compact role context on an 
  const {packet,next}=await capture(cold.state,cold.history,'Мира Ларен');
  assert.deepEqual(Object.keys(packet.speaker).sort(),['goal','role']);assert.equal(packet.speaker.role,'генерал');
  assert.equal(packet.heard,'Что ты думаешь о мирном договоре');
+ assert.equal(packet.speaker.goal,'Учитывать безопасность жителей.');
  assert.doesNotMatch(JSON.stringify(packet),/ЖЕМЧУГ|merchant|Мира Ларен/u);
  const rules=await playTurn(cold.state,next.entry.action,{history:cold.history});
  assert.deepEqual(next.state,rules.state);assert.deepEqual(next.entry.results,rules.entry.results);
