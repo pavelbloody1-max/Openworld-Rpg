@@ -1,0 +1,143 @@
+--- a/game/narrative.js
++++ b/game/narrative.js
+@@ -1,3 +1,4 @@
++import { pastRequest } from './private-request.js';
+ import { disclosedPassword } from './private-dialogue.js';
+ import { itemInfo } from './catalog.js';
+ import { byId, cleanText, listText, normalize } from './util.js';
+@@ -96,15 +97,14 @@
+ // an answer about what was said, never evidence that a task was done.
+ const askRequest=/^(?:говорю с [^:.!?\r\n]{1,60}:\s*)?(?:(?:напомни|повтори|скажи),?\s+)?что(?:\s+и\s+где)?\s+я\s+(?:тебя\s+)?просил[а]?(?:\s+тебя)?\s+(оставить|положить|поставить|принести|прислать)(?:\s+(?:утром|вечером|раньше|тогда))?[?.!]?$/iu;
+ const askAnyRequest=/^(?:говорю с [^:.!?\r\n]{1,60}:\s*)?(?:(?:напомни|повтори|скажи),?\s+)?(?:о ч[её]м|что)\s+я\s+(?:тебя\s+)?просил[а]?(?:\s+тебя)?[?.!]?$/iu;
+-const pastRequest=/^Герой:\s*(?:говорю с [^:.!?\r\n]{1,60}:\s*)?(?:пожалуйста,?\s+)?(оставь|положи|поставь|принеси|пришли)\s+([\p{L}\p{M}][\p{L}\p{M} ,’'\-]{2,139})[.!]?$/iu;
+ const requestVerb=Object.freeze({оставить:'оставь',положить:'положи',поставить:'поставь',принести:'принеси',прислать:'пришли'});
+-export function answerKnownRequest(action, priorSpeech) {
++export function answerKnownRequest(action, priorSpeech, loadDurable=()=>[]) {
+   const text=action.trim();
+   const match=text.match(askRequest);
+   if(!match&&!askAnyRequest.test(text))return '';
+   const requestedVerb=match?requestVerb[match[1].toLowerCase()]:null;
+   const quotes=new Map();
+-  for(const item of priorSpeech){
++  for(const item of [...loadDurable(),...priorSpeech]){
+     const row=item.text.match(pastRequest);
+     if(!row)continue;
+     const verb=row[1].toLowerCase();
+--- a/game/rules.js
++++ b/game/rules.js
+@@ -1,3 +1,4 @@
++import { keepHeardRequest } from './private-request.js';
+ import { retainPassword } from './private-dialogue.js';
+ import { difficulties, findItem, itemIds, itemInfo } from './catalog.js';
+ import { changeItem, train } from './character.js';
+@@ -219,7 +220,7 @@
+       const memory=npc.memories.findLast(x=>(x.actorId??'hero')===hero.id&&x.text.includes('Обещание:'));
+       // A refusal is still an encounter, but no conversation took place.
+       const delta=meet(npc,state,success?'Герой: '+text:null,success?5:1);
+-      if(success)retainPassword(npc,hero.id,text);
++      if(success){retainPassword(npc,hero.id,text);keepHeardRequest(npc,state,text);}
+       const familyTopic=/семь|родител|супруг|дет[яие]|опекун/iu.test(text);
+       const relatives=familyTopic?knownFamilySummary(state,npc.id):'';
+       const reply=success?(relatives?'«'+relatives+'»':memory?'«Помню наш разговор об обещании. Если есть новости, я выслушаю».':
+--- a/game/session.js
++++ b/game/session.js
+@@ -1,3 +1,4 @@
++import { heardRequests } from './private-request.js';
+ import { retainedPasswords } from './private-dialogue.js';
+ import { authoredOpeningResident, requestOpeningResident } from './opening-resident.js';
+ import { groundedSceneBeat } from './scene-beat.js';
+@@ -208,7 +209,7 @@
+   // Exact in-game recall may use all retained records for this speaker and hero.
+   // The narration request still gets only its existing short model context.
+   const priorExactRecallSpeech=previousSpeaker?.memories.filter(item=>item.actorId===state.hero.id)??[];
+-  const requestRecall=npc&&results.length===1?answerKnownRequest(action,priorExactRecallSpeech):'';
++  const requestRecall=npc&&results.length===1?answerKnownRequest(action,priorExactRecallSpeech,()=>heardRequests(previousSpeaker,before,state.hero.id)):'';
+   const promiseRecall=npc&&results.length===1?answerKnownPromise(action,before,npc.id):'';
+   const recall=promiseRecall||requestRecall||(npc&&results.length===1?answerKnownPassword(action,priorExactRecallSpeech,retainedPasswords(previousSpeaker,state.hero.id)):'');
+   // This line is verified by the engine, so a rejected model response cannot erase it.
+--- a/game/validation.js
++++ b/game/validation.js
+@@ -1,3 +1,4 @@
++import { validPrivateRequests } from './private-request.js';
+ import { validPrivateDialogue } from './private-dialogue.js';
+ import { difficulties, genres, itemIds, npcRoles, skillLabels } from './catalog.js';
+ import { conditions, exposureLimit } from './health.js';
+@@ -180,7 +181,7 @@
+     &&(x.skills===undefined||stats(x.skills))
+     &&integer(x.relation,-100,100)&&record(x.relationships)&&record(x.reputation)&&x.reputation.hero===x.relation
+     &&(x.reputation.family===undefined||integer(x.reputation.family,-12,12))
+-    &&validPrivateDialogue(x,actorExists,lineage.length+1)&&receipts(x.memories)&&x.memories.every(item=>actorExists(item.actorId??'hero'))&&list(x.knowledge,100,k=>record(k)&&id(k.id)&&text(k.text,400))
++    &&validPrivateRequests(x,state,actorExists)&&validPrivateDialogue(x,actorExists,lineage.length+1)&&receipts(x.memories)&&x.memories.every(item=>actorExists(item.actorId??'hero'))&&list(x.knowledge,100,k=>record(k)&&id(k.id)&&text(k.text,400))
+     &&words(x.goals)&&words(x.beliefs)&&Boolean(byId(factions,x.faction))),
+     'Некорректный NPC или инвентарь NPC.');
+   requireThat(npcs.every(npc=>validBirth(npc,state,placeExists,dayOf(state.time))),'Некорректная запись о рождении жителя.');
+@@ -212,7 +213,7 @@
+     const resident=byId(after.npcs,npc.id);
+     const owner=resident?.id===after.hero.id?after.hero:resident;
+     const share=distributed.get(npc.id);
+-    return owner&&['alive','hp','location','age','memories','privateDialoguePasswords','knowledge','goals','biography','personality','faction']
++    return owner&&['alive','hp','location','age','memories','privateDialoguePasswords','privateRequests','knowledge','goals','biography','personality','faction']
+       .every(key=>sameValue(npc[key],resident[key]))
+       &&sameValue(sumAssets([owner]),sumAssets(share?[npc,share]:[npc]));
+   }),'Имущество или личный профиль жителей расходятся с итогами передачи.');
+@@ -252,7 +253,7 @@
+       &&before.npcs.every(npc=>{
+         const current=byId(after.npcs,npc.id);
+         return current&&current.relation===0&&current.met===false
+-          &&['alive','hp','location','money','inventory','memories','privateDialoguePasswords','knowledge'].every(key=>sameValue(npc[key],current[key]));
++          &&['alive','hp','location','money','inventory','memories','privateDialoguePasswords','privateRequests','knowledge'].every(key=>sameValue(npc[key],current[key]));
+       }), 'Смена героя нарушила состояние мира.');
+     }
+   }
+--- /dev/null
++++ b/game/private-request.js
+@@ -0,0 +1,49 @@
++import { createNPCMemory } from './npc-memory.js';
++
++export const pastRequest=/^Герой:\s*(?:говорю с [^:.!?\r\n]{1,60}:\s*)?(?:пожалуйста,?\s+)?(оставь|положи|поставь|принеси|пришли)\s+([\p{L}\p{M}][\p{L}\p{M} ,’'\-]{2,139})[.!]?$/iu;
++const limit=128;
++function store(npc,state,actorExists,authorize) {
++  return createNPCMemory({exists:id=>id===npc.id||actorExists(id),authorize,now:()=>state.time},
++    npc.privateRequests??null);
++}
++function knownActor(state,id) {
++  return id===state.hero.id||(state.lineage??[]).some(x=>x.id===id);
++}
++export function keepHeardRequest(npc,state,speech) {
++  const text='Герой: '+speech;
++  if (!pastRequest.test(text) || (npc.privateRequests?.records.length??0)>=limit) return;
++  const actor=state.hero.id;
++  const memory=store(npc,state,id=>knownActor(state,id),action=>action.action==='record'
++    &&action.record.owner===npc.id&&action.record.source.actor===actor);
++  const scope=memory.bind(npc.id);
++  if(scope.search({participant:actor,kind:'intention',intentionType:'request',limit,maxChars:200000})
++    .some(row=>row.text===text))return;
++  memory.register({opId:'request:'+state.revision+':'+memory.revision(npc.id),owner:npc.id,author:actor,
++    participants:[npc.id,actor],learnedAt:state.time,text,kind:'intention',intentionType:'request',
++    claim:'observation',scope:'private',source:{type:'conversation',actor}});
++  npc.privateRequests=memory.serialize();
++}
++export function heardRequests(npc,state,actor) {
++  if(!npc?.privateRequests || actor!==state.hero.id) return [];
++  return store(npc,state,id=>knownActor(state,id),()=>false).bind(npc.id)
++    .search({participant:actor,kind:'intention',intentionType:'request',limit,maxChars:200000})
++    .filter(row=>row.author===actor&&row.source.actor===actor);
++}
++export function validPrivateRequests(npc,state,actorExists) {
++  const saved=npc.privateRequests;
++  if(saved===undefined)return true;
++  if(!Array.isArray(saved?.records)||!saved.records.length||saved.records.length>limit
++    ||!Array.isArray(saved.texts)||saved.texts.length>limit)return false;
++  try {
++    const memory=store(npc,state,actorExists,()=>false);
++    return saved.records.every(row=>{
++      const actor=row.source?.actor;
++      const view=memory.bind(npc.id).get(row.id);
++      return view?.owner===npc.id&&view.scope==='private'&&view.kind==='intention'
++        &&view.intentionType==='request'&&view.claim==='observation'&&view.effectiveStatus==='active'
++        &&view.source.type==='conversation'&&view.author===actor&&actorExists(actor)&&actor!==npc.id
++        &&view.participants.length===2&&view.participants.includes(actor)&&view.participants.includes(npc.id)
++        &&typeof view.text==='string'&&pastRequest.test(view.text);
++    });
++  } catch {return false;}
++}

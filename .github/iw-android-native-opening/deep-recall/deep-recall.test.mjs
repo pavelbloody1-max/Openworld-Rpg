@@ -53,3 +53,26 @@ test('multiple past exact disclosures prompt clarification even after eviction',
  for(let i=0;i<40;i++)await g.talk('Как идут переговоры?');await g.reload();
  assert.match((await g.talk(question)).flavor,/разные пароли/u);
 });
+test('a heard ordinary request survives eviction with its exact object and place, not completion',async()=>{
+ const g=await setup();
+ const ask='Напомни, что и где я тебя просил оставить?';
+ const detail=/медный лист на восточном подоконнике/u;
+ const request='Оставь медный лист на восточном подоконнике.';
+ const requestEntry=await g.talk(request);
+ assert.doesNotMatch(requestEntry.flavor,/оставила|выполнила/u);
+ for(let i=0;i<42;i++)await g.talk('Как идут переговоры, вопрос '+i+'?');
+ await g.reload();
+ const npc=g.state.npcs.find(n=>n.id===g.mira);
+ assert.ok(!npc.memories.some(x=>detail.test(x.text)));
+ const reply=await g.talk(ask);
+ assert.match(reply.flavor,detail);
+ assert.doesNotMatch(reply.flavor,/оставила|выполнила/u);
+ const twin=await setup();
+ await twin.talk(request);
+ await twin.travelTo(twin.mara);
+ const control=await twin.talk(ask,twin.mara);
+ assert.match(control.flavor,/не помню/iu);assert.doesNotMatch(control.flavor,detail);
+ twin.switchTo(twin.mara);await twin.travelTo(twin.mira);await twin.reload();
+ const switched=await twin.talk(ask);
+ assert.match(switched.flavor,/не помню/iu);assert.doesNotMatch(switched.flavor,detail);
+});
