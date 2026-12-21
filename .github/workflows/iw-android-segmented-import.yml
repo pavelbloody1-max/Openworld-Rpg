@@ -32,7 +32,7 @@ jobs:
           archive=.github/iw-android-offline-save-preview/payload.tgz
           printf '%s  %s\n' 6267e1ec98cf410f1bd95f435ded51c394036f46d745712eeae07077d5158aea "$archive" | sha256sum -c -
           tar --extract --gzip --no-same-owner --file="$archive" --directory="$pattern"
-          python3 "$suite/prepare.py" "$stage" "$pattern" "$suite"
+          python3 "$root/large-save-android/prepare.py" "$stage" "$pattern" "$suite"
           bash -n "$stage/run-large-save.sh"
       - name: Run real Android system save and import on a disposable emulator
         shell: bash
