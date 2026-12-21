@@ -1,27 +1,43 @@
 def digest(name):
     return hashlib.sha256(bytes_for(name)).hexdigest()
 
+ACTION='Осматриваю окрестности'
+
 def turn_once():
-    # Allow scrolling to the existing form, but submit the mutation exactly once.
-    def find_form():
-        return wait({package},lambda n:n.get('class')=='android.widget.EditText','action entry',seconds=3)
+    # Use the actual suggested action so the rules engine recognizes the turn.
     for _ in range(5):
         try:
-            field=find_form()
+            suggestion=app_button(ACTION,seconds=3)
             break
         except TimeoutError:
-            adb('shell','input','swipe','350','900','350','400','400')
+            adb('shell','input','swipe','350','1900','350','600','400')
     else:
-        raise TimeoutError('No action entry after scrolling')
-    tap(field)
-    adb('shell','input','text','Observe')
-    typed=wait({package},lambda n:n.get('class')=='android.widget.EditText' and n.get('text')=='Observe','entered action')
+        raise TimeoutError('No suggested action after scrolling')
+    tap(suggestion)
+    typed=wait({package},lambda n:n.get('class')=='android.widget.EditText' and n.get('text')==ACTION,'chosen action')
     assert typed
-    adb('shell','input','keyevent','KEYCODE_BACK')
+    # Back is only needed if the IME is open.
+    ime=adb('shell','dumpsys','input_method')
+    if 'mInputShown=true' in ime or 'mShowRequested=true' in ime:
+        adb('shell','input','keyevent','KEYCODE_BACK')
     hit=app_button('Сделать ход',seconds=8)
     retain('before-turn')
     tap(hit)
     app_button('Сделать ход',seconds=40)
+
+def show_top_menu():
+    # On a narrow screen, WebView reports inverted bounds for offscreen tabs.
+    # Scroll without sending another game action, then find the normal Worlds button.
+    for _ in range(5):
+        try:
+            app_button('Миры',seconds=2)
+            return
+        except TimeoutError:
+            viewport=wait({package},lambda n:n.get('class')=='android.webkit.WebView','game scroll viewport',seconds=5)
+            l,t,r,b=viewport
+            x=(l+r)//2
+            adb('shell','input','swipe',x,t+(b-t)//5,x,t+4*(b-t)//5,380)
+    raise TimeoutError('Worlds tab did not return after scrolling')
 
 def main():
     assert adb('shell','getprop','ro.kernel.qemu')=='1'
@@ -48,11 +64,12 @@ def main():
     tap(app_button('Приключение'))
     app('Повествование',seconds=35,top=True)
     turn_once()
+    show_top_menu()
     worlds('after-turn')
     moved_name,moved=export('Сжатый архив','after-turn',archive=True)
     assert moved['state']['id']==target and moved['state']['revision']==1
     assert moved['history'][:-1]==copy['history']
-    assert moved['history'][-1]['action']=='Observe'
+    assert moved['history'][-1]['action']==ACTION
     adb('shell','am','force-stop',package)
     cold=launch()
     assert first!=cold
