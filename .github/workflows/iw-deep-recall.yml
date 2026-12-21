@@ -23,7 +23,7 @@ jobs:
           bash "$root/combined-candidate/prepare.sh" "$stage"
           cd "$stage/assets"
           patch --batch --forward --fuzz=0 -p1 < "$root/deep-recall/private-dialogue.patch"
-          cp "$root/deep-recall/deep-recall.test.mjs" .
+          cp "$root/deep-recall/"*.test.mjs .
           for f in combined-candidate/coupled.test.mjs retained-recall/memory-window.test.mjs wedding-continuity/model-agency.test.mjs author-opening-profile/author-profile.test.mjs author-opening-opinion/opinion-author.test.mjs; do
             cp "$root/$f" .
           done
