@@ -71,17 +71,27 @@ def main():
     assert moved['state']['id']==target and moved['state']['revision']==1
     assert moved['history'][:-1]==copy['history']
     assert moved['history'][-1]['action']==ACTION
+    # The helper detects newly created flags by filename. Preserve the pre-restart
+    # archive under a different name so DocumentsUI cannot overwrite the witness.
+    played_hash=digest(moved_name)
+    moved_path='/sdcard/Download/'+moved_name
+    recorded_path='/sdcard/Download/witness-before-restart.json.gz'
+    adb('shell','test','!','-e',recorded_path)
+    adb('shell','mv',moved_path,recorded_path)
+    assert moved_name not in files()
+    assert hashlib.sha256(adb('exec-out','cat',recorded_path,raw=True)).hexdigest()==played_hash
     adb('shell','am','force-stop',package)
     cold=launch()
     assert first!=cold
     worlds('cold')
-    _,reopened=export('Сжатый архив','cold-copy',archive=True)
-    assert reopened==moved
+    cold_name,reopened=export('Сжатый архив','cold-copy',archive=True)
+    assert cold_name==moved_name and reopened==moved
+    assert hashlib.sha256(adb('exec-out','cat',recorded_path,raw=True)).hexdigest()==played_hash
     assert digest(old_name)==old_hash
     assert not adb('reverse','--list')
     record={'exactImportedCopy':True,'nativePicker':True,'oneTurn':True,'cold':True,
             'exactReopen':True,'oldFileUnchanged':True,'copyId':target,
-            'firstPid':int(first),'coldPid':int(cold),'oldSha256':old_hash,'playedSha256':digest(moved_name)}
+            'firstPid':int(first),'coldPid':int(cold),'oldSha256':old_hash,'playedSha256':played_hash,'coldSha256':digest(cold_name)}
     (out/'witness.json').write_text(json.dumps(record)+'\n')
     log(json.dumps(record))
 try:main()
