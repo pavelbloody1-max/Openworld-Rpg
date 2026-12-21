@@ -58,4 +58,28 @@ w=""" const source=baseline.old.snapshot.id;
  await until(()=>$('[data-load="'+id+'"]'),'segmented world absent in Worlds');
  assert(candidate.badRejected,'no failed import evidence');
  return {cold:true,exactCopy:true,oldUnchanged:true,badRejected:true,storedTurn:true,segmented:true};"""
-output.write_text(s[:a]+w+s[b:])
+s=s[:a]+w+s[b:]
+# A launcher may expose no page at the requested URL. Create our own isolated CDP target.
+s=s.replace("--user-data-dir='+profile,pageUrl", "--user-data-dir='+profile,'about:blank'")
+a=s.index('  let page;')
+b=s.index('  ws=new WebSocket',a)
+s=s[:a]+r"""  let endpoint,lastError;
+  for(let i=0;i<200&&!endpoint;i++){
+   if(child.exitCode!==null)throw Error('Chromium exited: '+stderr);
+   try {
+    const [port]=(await readFile(active,'utf8')).split('\n');
+    if(!/^\d+$/.test(port))throw Error('invalid DevTools port file');
+    const base='http://127.0.0.1:'+port;
+    const ready=await fetch(base+'/json/version',{signal:AbortSignal.timeout(1000)});
+    if(!ready.ok)throw Error('DevTools status '+ready.status);
+    endpoint=base;
+   }catch(error){lastError=String(error.cause??error);}
+   if(!endpoint)await delay(100);
+  }
+  if(!endpoint)throw Error('Chromium DevTools unavailable: '+lastError+' stderr='+stderr);
+  const target=await fetch(endpoint+'/json/new?'+encodeURIComponent(pageUrl),{method:'PUT',signal:AbortSignal.timeout(5000)});
+  if(!target.ok)throw Error('Cannot create isolated app tab: '+target.status+' '+await target.text());
+  const page=await target.json();
+  if(!page.webSocketDebuggerUrl)throw Error('Isolated app tab has no DevTools socket');
+"""+s[b:]
+output.write_text(s)
