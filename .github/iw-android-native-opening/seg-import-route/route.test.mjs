@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCampaign} from './game/session.js';
-import {withImportPilot} from './import-pilot.js';
+import {withImportPilot,pilotId} from './import-pilot.js';
 const campaignId='copy-route-only';
 test('valid import creates one separate copy; invalid input or failed commit never falls back',async()=>{
  const {state,entry}=await createCampaign({genre:'fantasy',seed:42});
@@ -33,4 +33,15 @@ test('valid import creates one separate copy; invalid input or failed commit nev
  assert.deepEqual(await cold.load(campaignId),{...copy,recovered:false});
  assert.equal(await cold.importCopy(input),'ordinary');
  assert.equal(commits,1);
+});
+
+test('the actual QA copy ID can be exported through the unchanged Android save port',async()=>{
+ const {createSaveClient}=await import('./ui/android-save-port.js');
+ const packets=[];
+ const port={postMessage(text){
+  const packet=JSON.parse(text); packets.push(packet);
+  this.onmessage({data:JSON.stringify({v:1,id:packet.id,seq:packet.seq,status:packet.op==='commit'?'saved':'next'})});
+ }};
+ assert.equal(await createSaveClient(port)(`infinite-worlds-${pilotId.slice(0,8)}-turn-0.json.gz`,new Blob(['QA archive'])),true);
+ assert.deepEqual(packets.map(p=>p.op),['begin','chunk','commit']);
 });

@@ -23,7 +23,7 @@ export function withImportPilot(ordinary,{store,campaignId}){
 
 import {openLibrary} from './game/save.js';
 import {createSegmentStore,openPersistenceIndexedDB} from './game/persistence-storage.js';
-export const pilotId='seg-import-route-copy';
+export const pilotId='9628fc5e-1111-4ad0-9383-1d3d4de56bd1';
 export async function pilotParts(){
  const backend=await openPersistenceIndexedDB('iw-segments-experiment-import-route');
  const store=createSegmentStore(backend);

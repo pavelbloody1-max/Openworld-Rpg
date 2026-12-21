@@ -38,7 +38,7 @@ def main():
     app('Повествование',seconds=60,top=True)
     worlds('first-import')
     copy_name,copy=export('Сжатый архив','first-copy',archive=True)
-    target='seg-import-route-copy'
+    target='9628fc5e-1111-4ad0-9383-1d3d4de56bd1'
     assert copy['state']['id']==target and copy_name!=old_name
     assert copy=={
         'state':{**old['state'],'id':target},
