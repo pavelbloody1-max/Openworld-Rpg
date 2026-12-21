@@ -1,0 +1,33 @@
+--- a/game/session.js
++++ b/game/session.js
+@@ -119,6 +119,18 @@
+   return {state,entry};
+ }
+ 
++// Closed set of authored roles verified for the compact opinion packet.
++const approvedOpinionRoles=new Map([['генерал','генерал']]);
++function confirmedOpinionRole(state,npc) {
++  if(npc?.id!=='npc-0'||!npc.occupation)return null;
++  try {
++    const declaration=authoredOpeningResident(state.world.description);
++    if(declaration?.name===npc.name&&declaration.occupation===npc.occupation)
++      return approvedOpinionRoles.get(normalize(declaration.occupation))??null;
++  }catch{} // Older imported worlds may contain unstructured scenario markers.
++  return null;
++}
++
+ async function ordinaryNpcReply(provider,payload) {
+   const controller=new AbortController();
+   let deadline;
+@@ -201,7 +213,10 @@
+   let flavor=recall?npc.name+' добавляет: «'+recall+'»':'';
+   if(spokenLine && !recall && typeof npcReply==='function'){
+     try{
+-      const payload={speaker:{role:speakerContext.role,goal:speakerContext.motivation},heard:spokenLine};
++      const role=confirmedOpinionRole(state,npc);
++      const speaker=role?{role,goal:'Высказать собственное мнение.'}
++        :{role:speakerContext.role,goal:speakerContext.motivation};
++      const payload={speaker,heard:spokenLine};
+       const response=await ordinaryNpcReply(npcReply,payload);
+       flavor=modelNpcReply(response,state,npc,spokenLine);
+       fallback=false;
