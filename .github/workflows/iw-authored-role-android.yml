@@ -1,0 +1,51 @@
+name: Infinite Worlds Android authored NPC role QA
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-authored-role-android.yml, .github/iw-android-native-opening/author-opening-android/**]
+permissions:
+  contents: read
+jobs:
+  session:
+    if: ${{ github.event.created == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify role-linked opinion across Android restarts
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$GITHUB_WORKSPACE/.github/iw-android-native-opening"
+          suite="$root/author-opening-android"
+          d="$RUNNER_TEMP/iw-authored-role-android"
+          out="$RUNNER_TEMP/iw-authored-role-android-evidence"
+          mkdir -p "$out"
+          bash "$root/unified-candidate/prepare-source.sh" "$d" |& tee "$out/source.txt"
+          cd "$d/assets"
+          patch --batch --forward --fuzz=0 -p1 -i "$root/retained-recall/memory-window.patch"
+          patch --batch --forward --fuzz=0 -p1 -i "$root/author-opening-profile/profile.patch"
+          patch --batch --forward --fuzz=0 -p1 -i "$root/author-opening-opinion/opinion-role.patch"
+          cp "$root/author-opening-opinion/opinion-author.test.mjs" .
+          node --test opinion-author.test.mjs |& tee "$out/contracts.txt"
+          python3 "$suite/prepare.py" "$d"
+          cd "$GITHUB_WORKSPACE"
+          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
+          bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/iw-android-home"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          bash "$d/run.sh" "$out" |& tee "$out/run-log.txt"
+          cp "$suite/verify.mjs" "$d/assets/verify-role.mjs"
+          node "$d/assets/verify-role.mjs" "$out" |& tee "$out/rules-replay.jsonl"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: authored-role-android-evidence
+          path: |
+            ${{ runner.temp }}/iw-authored-role-android-evidence/
+            !${{ runner.temp }}/iw-authored-role-android-evidence/*.apk
+            !${{ runner.temp }}/iw-authored-role-android-evidence/*.idsig
+          retention-days: 7
