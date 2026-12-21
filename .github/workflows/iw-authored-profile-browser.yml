@@ -1,0 +1,46 @@
+name: Infinite Worlds authored NPC profile in Chrome
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-authored-profile-browser.yml, .github/iw-android-native-opening/author-opening-profile/**]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Verify combined source
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=.github/iw-android-native-opening
+          suite="$root/author-opening-profile"
+          base="$RUNNER_TEMP/iw-profile-baseline"
+          build="$RUNNER_TEMP/iw-profile-candidate"
+          bash "$root/unified-candidate/prepare-source.sh" "$base"
+          cp -a "$base" "$build"
+          patch --batch --forward --fuzz=0 -p1 -d "$build/assets" < "$root/retained-recall/memory-window.patch"
+          patch --batch --forward --fuzz=0 -p1 -d "$build/assets" < "$suite/profile.patch"
+          cp "$root/retained-recall/memory-window.test.mjs" "$suite/author-profile.test.mjs" "$build/assets/"
+          node --test "$build/assets/"*.test.mjs
+      - name: Create world, open NPC profile and reopen in a cold browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          "$chrome" --version
+          timeout 100s node .github/iw-android-native-opening/author-opening-profile/browser-profile.mjs \
+            "$chrome" "$RUNNER_TEMP/iw-profile-baseline/assets" "$RUNNER_TEMP/iw-profile-candidate/assets" profile-evidence.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: authored-profile-browser-evidence
+          path: profile-evidence.json
+          if-no-files-found: error
+          retention-days: 7
