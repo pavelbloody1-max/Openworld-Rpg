@@ -1,0 +1,45 @@
+name: Infinite Worlds strict file codec pilot
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-strict-codec-browser.yml, .github/iw-android-native-opening/strict-codec-pilot/**]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Test baseline and isolated file codec wiring
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=.github/iw-android-native-opening
+          suite="$root/strict-codec-pilot"
+          base="$RUNNER_TEMP/iw-strict-baseline"
+          build="$RUNNER_TEMP/iw-strict-candidate"
+          bash "$root/combined-candidate/prepare.sh" "$base"
+          cp -a "$base" "$build"
+          patch --batch --forward --fuzz=0 -p1 -d "$build/assets" < "$suite/strict-app.patch"
+          cp "$suite/strict-profile.test.mjs" "$build/assets/"
+          node --test "$build/assets/strict-profile.test.mjs"
+      - name: Check legacy archive copy and invalid archive on Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          "$chrome" --version
+          timeout 100s node .github/iw-android-native-opening/strict-codec-pilot/browser-strict.mjs \
+            "$chrome" "$RUNNER_TEMP/iw-strict-baseline/assets" "$RUNNER_TEMP/iw-strict-candidate/assets" strict-pilot.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: strict-codec-browser-evidence
+          path: strict-pilot.json
+          if-no-files-found: error
+          retention-days: 7

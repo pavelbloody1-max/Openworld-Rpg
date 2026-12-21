@@ -1,0 +1,20 @@
+--- a/app.js
++++ b/app.js
+@@ -249,7 +249,7 @@
+       if(!canCompress||error.message!=='Размер сохранения превышает 32 МБ.')throw error;
+     }
+   }
+-  const blob=await encodeSaveFile(loaded.state,loaded.history,{compressed:true});
++  const blob=await encodeSaveFile(loaded.state,loaded.history,{compressed:true,persistenceMode:'strict'});
+   if(bridge?.exportBinarySave){
+     const dataURL=await new Promise((resolve,reject)=>{
+       const reader=new FileReader();
+@@ -695,7 +695,7 @@
+   loadingWorld=true;
+   try{
+     if(file.size>MAX_SAVE_BYTES)throw Error('Размер сохранения превышает 32 МБ.');
+-    await useCampaign(await library.importCopy(await decodeSaveFile(file)));
++    await useCampaign(await library.importCopy(await decodeSaveFile(file,{persistenceMode:'strict'})));
+     showToast('Сохранение импортировано как отдельный мир.');
+   }catch(error){report(error);}
+   finally{loadingWorld=false;}
