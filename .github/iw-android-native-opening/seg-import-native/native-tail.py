@@ -33,7 +33,8 @@ def show_top_menu():
             app_button('Миры',seconds=2)
             return
         except TimeoutError:
-            viewport=wait({package},lambda n:n.get('class')=='android.webkit.WebView','game scroll viewport',seconds=5)
+            viewport=wait({package},lambda n:n.get('class')=='android.webkit.WebView' and
+                          same_label(n,'Infinite Worlds — текстовая RPG'),'named game scroll viewport',seconds=5)
             l,t,r,b=viewport
             x=(l+r)//2
             adb('shell','input','swipe',x,t+(b-t)//5,x,t+4*(b-t)//5,380)
