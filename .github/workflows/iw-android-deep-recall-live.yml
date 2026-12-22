@@ -1,0 +1,52 @@
+name: Infinite Worlds Android deep recall with real local model
+on:
+  push:
+    branches: [qa/061-wedding-android-20261210]
+    paths: [.github/workflows/iw-android-deep-recall-live.yml, .github/iw-android-native-opening/deep-recall-live/**]
+permissions:
+  contents: read
+jobs:
+  session:
+    if: ${{ github.event.created == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify role-linked opinion across Android restarts
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$GITHUB_WORKSPACE/.github/iw-android-native-opening"
+          suite="$root/deep-recall-live"
+          d="$RUNNER_TEMP/iw-deep-recall-live"
+          out="$RUNNER_TEMP/iw-deep-recall-live-evidence"
+          mkdir -p "$out"
+          bash "$root/combined-candidate/prepare.sh" "$d" |& tee "$out/source.txt"
+          cd "$d/assets"
+          for type in dialogue request; do
+            patch --batch --forward --fuzz=0 -p1 -i "$root/deep-recall/private-$type.patch"
+          done
+          mkdir -p "$d/deep-fixture"
+          cp "$root/deep-recall-android/fixture.mjs" .
+          node fixture.mjs "$d/deep-fixture" |& tee "$out/fixture.txt"
+          python3 "$suite/prepare.py" "$d"
+          cd "$GITHUB_WORKSPACE"
+          timeout 8m bash .github/iw-android-webview/preflight-sdk.sh |& tee "$out/sdk.txt"
+          bash .github/iw-android-webview/prepare-avd.sh |& tee "$out/avd.txt"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/iw-android-home"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          bash "$d/run.sh" "$out" |& tee "$out/run-log.txt"
+          cp "$suite/verify.mjs" "$d/assets/verify-role.mjs"
+          node "$d/assets/verify-role.mjs" "$out" |& tee "$out/rules-replay.jsonl"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: deep-recall-live-evidence
+          path: |
+            ${{ runner.temp }}/iw-deep-recall-live-evidence/
+            !${{ runner.temp }}/iw-deep-recall-live-evidence/*.apk
+            !${{ runner.temp }}/iw-deep-recall-live-evidence/*.idsig
+          retention-days: 7
